@@ -3,7 +3,50 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <a mat-button routerLink="/">&larr; Back to lobby</a>
       <div class="flex gap-2">
-        <button mat-stroked-button (click)="toggleArrows()">{{ showArrows() ? 'Hide arrows' : 'Show arrows' }}</button>
+        <button mat-stroked-button [matMenuTriggerFor]="settingsMenu" aria-label="Analysis settings">
+          <mat-icon>settings</mat-icon>
+          Settings
+        </button>
+        <mat-menu #settingsMenu="matMenu" xPosition="before" class="analysis-settings-menu">
+          <!-- Clicks inside must not close the menu, so several settings can be changed at once. -->
+          <div class="flex w-64 flex-col gap-4 px-4 py-3" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+            <mat-slide-toggle
+              [checked]="settings().showArrows"
+              (change)="updateSettings({ showArrows: $event.checked })"
+            >
+              Show arrows
+            </mat-slide-toggle>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-xs font-medium text-[var(--mat-sys-on-surface-variant)]">Number of arrows</span>
+              <mat-button-toggle-group
+                class="w-full"
+                [value]="settings().arrowCount"
+                [disabled]="!settings().showArrows"
+                (change)="updateSettings({ arrowCount: $event.value })"
+              >
+                <mat-button-toggle [value]="1" class="flex-1">Best move</mat-button-toggle>
+                <mat-button-toggle [value]="2" class="flex-1">Top 2</mat-button-toggle>
+              </mat-button-toggle-group>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span class="flex justify-between text-xs font-medium text-[var(--mat-sys-on-surface-variant)]">
+                <span>Engine depth</span>
+                <span class="font-mono">{{ settings().engineDepth }}</span>
+              </span>
+              <mat-slider [min]="minEngineDepth" [max]="maxEngineDepth" step="1" discrete class="!mx-0 !w-full">
+                <input
+                  matSliderThumb
+                  [value]="settings().engineDepth"
+                  (change)="setEngineDepth(+$any($event.target).value)"
+                  aria-label="Engine depth"
+                />
+              </mat-slider>
+              <span class="text-[11px] text-[var(--mat-sys-outline)]">Higher is stronger but slower.</span>
+            </div>
+          </div>
+        </mat-menu>
         <button mat-stroked-button (click)="flip()">Flip board</button>
         <button mat-stroked-button (click)="reset()">New board</button>
       </div>

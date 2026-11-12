@@ -1,7 +1,12 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSliderModule } from '@angular/material/slider';
 import { Chess, DEFAULT_POSITION, Square as ChessSquare, validateFen } from 'chess.js';
 
 import { ANALYSIS_IMPORT_KEY, AnalysisImport } from '../../core/analysis-import';
@@ -10,8 +15,18 @@ import { diffPieceViews, PieceView } from '../../core/piece-diff';
 import { EngineLine, Stockfish } from '../../core/stockfish';
 import { PieceSprite } from '../game/piece-sprite';
 
-const ENGINE_DEPTH = 18;
 const ENGINE_LINES = 2;
+export const MIN_ENGINE_DEPTH = 8;
+export const MAX_ENGINE_DEPTH = 30;
+const SETTINGS_STORAGE_KEY = 'analysisSettings';
+
+interface AnalysisSettings {
+  showArrows: boolean;
+  arrowCount: 1 | 2;
+  engineDepth: number;
+}
+
+const DEFAULT_SETTINGS: AnalysisSettings = { showArrows: true, arrowCount: 2, engineDepth: 18 };
 // New lines replace the shown ones only once every line reaches this depth; shallower
 // results arrive within milliseconds and bounce around, which reads as flicker.
 const MIN_DISPLAY_DEPTH = 10;
@@ -73,7 +88,17 @@ let nextNodeId = 0;
 
 @Component({
   selector: 'app-analysis',
-  imports: [RouterLink, MatButtonModule, MatCardModule, PieceSprite],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatCardModule,
+    MatIconModule,
+    MatMenuModule,
+    MatSlideToggleModule,
+    MatSliderModule,
+    PieceSprite,
+  ],
   templateUrl: './analysis.html',
   styleUrl: './analysis.scss',
 })
@@ -89,7 +114,11 @@ export class Analysis implements OnInit, OnDestroy {
   protected readonly whiteName = signal('White');
   protected readonly blackName = signal('Black');
   protected readonly flipped = signal(false);
-  protected readonly showArrows = signal(true);
+
+  // Viewer preferences, remembered in localStorage between visits.
+  protected readonly settings = signal<AnalysisSettings>(loadSettings());
+  protected readonly minEngineDepth = MIN_ENGINE_DEPTH;
+  protected readonly maxEngineDepth = MAX_ENGINE_DEPTH;
 
   protected readonly selected = signal<Coord | null>(null);
   protected readonly pendingPromotion = signal<{ from: Coord; to: Coord } | null>(null);
@@ -134,7 +163,9 @@ export class Analysis implements OnInit, OnDestroy {
 
   // The last analysis worth showing, tagged with the FEN it belongs to. It's kept on screen
   // while the engine works on a new position, so the lines and eval bar don't blank out.
-  private readonly shownAnalysis = signal<{ fen: string; lines: EngineLine[] } | null>(null);
+  // `depth` is the depth setting the search was started with, so changing it is treated
+  // like a new position (old lines stay until the new search is deep enough).
+  private readonly shownAnalysis = signal<{ fen: string; depth: number; lines: EngineLine[] } | null>(null);
   private readonly engineLines = computed(() => this.shownAnalysis()?.lines ?? []);
 
   protected readonly evaluation = computed<Evaluation | null>(() => {
@@ -182,11 +213,13 @@ export class Analysis implements OnInit, OnDestroy {
   });
 
   protected readonly arrows = computed<EngineArrow[]>(() => {
-    if (!this.showArrows()) {
+    const { showArrows, arrowCount } = this.settings();
+    if (!showArrows) {
       return [];
     }
     const flip = this.flipped();
     return this.displayLines()
+      .slice(0, arrowCount)
       .map((line, i) => ({ uci: line.firstMove, best: i === 0 }))
       .filter((a): a is { uci: string; best: boolean } => !!a.uci)
       .reverse() // draw the best arrow last so it sits on top
@@ -244,6 +277,7 @@ export class Analysis implements OnInit, OnDestroy {
     // previous search, so scrubbing quickly through moves stays responsive.
     effect(() => {
       const fen = this.fen();
+      const depth = this.settings().engineDepth;
       if (this.gameOverInPosition()) {
         this.stockfish.stop();
         return;
@@ -251,16 +285,18 @@ export class Analysis implements OnInit, OnDestroy {
 
       // Positions with a single legal move never produce a second line.
       const expectedLines = Math.min(ENGINE_LINES, untracked(() => this.chess().moves().length));
+      const displayDepth = Math.min(MIN_DISPLAY_DEPTH, depth);
       this.stockfish.analyse(
         fen,
         (lines) => {
           const settled =
-            lines.length >= expectedLines && lines.every((l) => l.depth >= MIN_DISPLAY_DEPTH || l.mate !== undefined);
-          if (settled || this.shownAnalysis()?.fen === fen) {
-            this.shownAnalysis.set({ fen, lines });
+            lines.length >= expectedLines && lines.every((l) => l.depth >= displayDepth || l.mate !== undefined);
+          const shown = this.shownAnalysis();
+          if (settled || (shown?.fen === fen && shown.depth === depth)) {
+            this.shownAnalysis.set({ fen, depth, lines });
           }
         },
-        { depth: ENGINE_DEPTH, multiPv: ENGINE_LINES }
+        { depth, multiPv: ENGINE_LINES }
       );
     });
   }
@@ -409,8 +445,20 @@ export class Analysis implements OnInit, OnDestroy {
     this.flipped.update((f) => !f);
   }
 
-  protected toggleArrows(): void {
-    this.showArrows.update((v) => !v);
+  protected updateSettings(patch: Partial<AnalysisSettings>): void {
+    this.settings.update((s) => ({ ...s, ...patch }));
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings()));
+    } catch {
+      // Storage unavailable (private mode, blocked): settings just won't persist.
+    }
+  }
+
+  protected setEngineDepth(value: number): void {
+    const depth = Math.round(Math.max(MIN_ENGINE_DEPTH, Math.min(MAX_ENGINE_DEPTH, value)));
+    if (depth !== this.settings().engineDepth) {
+      this.updateSettings({ engineDepth: depth });
+    }
   }
 
   // ---- editing the tree ----
@@ -631,6 +679,27 @@ function buildMoveRows(root: MoveNode): MoveRow[] {
     parent = main;
   }
   return rows;
+}
+
+// ---- settings ----
+
+function loadSettings(): AnalysisSettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? 'null') as Partial<AnalysisSettings> | null;
+    if (!stored) return DEFAULT_SETTINGS;
+    return {
+      showArrows: typeof stored.showArrows === 'boolean' ? stored.showArrows : DEFAULT_SETTINGS.showArrows,
+      arrowCount: stored.arrowCount === 1 || stored.arrowCount === 2 ? stored.arrowCount : DEFAULT_SETTINGS.arrowCount,
+      engineDepth:
+        typeof stored.engineDepth === 'number' &&
+        stored.engineDepth >= MIN_ENGINE_DEPTH &&
+        stored.engineDepth <= MAX_ENGINE_DEPTH
+          ? Math.round(stored.engineDepth)
+          : DEFAULT_SETTINGS.engineDepth,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
 }
 
 // ---- arrows ----

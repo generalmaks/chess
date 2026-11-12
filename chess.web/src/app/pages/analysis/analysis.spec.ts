@@ -6,7 +6,10 @@ import { Stockfish } from '../../core/stockfish';
 import { Analysis } from './analysis';
 
 class FakeStockfish {
-  analyse() {}
+  last: { fen: string; onUpdate: (lines: any[]) => void; options: any } | null = null;
+  analyse(fen: string, onUpdate: (lines: any[]) => void, options: any) {
+    this.last = { fen, onUpdate, options };
+  }
   stop() {}
 }
 
@@ -15,6 +18,8 @@ type AnalysisInternals = any;
 
 describe('Analysis', () => {
   let component: AnalysisInternals;
+  let fixture: any;
+  let engine: FakeStockfish;
 
   beforeEach(() => {
     const imported: AnalysisImport = {
@@ -24,14 +29,16 @@ describe('Analysis', () => {
       orientation: 'White',
     };
     history.replaceState({ [ANALYSIS_IMPORT_KEY]: imported }, '');
+    localStorage.clear();
 
     TestBed.configureTestingModule({
       imports: [Analysis],
       providers: [provideRouter([]), { provide: Stockfish, useClass: FakeStockfish }],
     });
-    const fixture = TestBed.createComponent(Analysis);
+    fixture = TestBed.createComponent(Analysis);
     fixture.detectChanges();
     component = fixture.componentInstance;
+    engine = TestBed.inject(Stockfish) as unknown as FakeStockfish;
   });
 
   afterEach(() => history.replaceState(null, ''));
@@ -104,5 +111,42 @@ describe('Analysis', () => {
     expect(component.inVariation()).toBe(false);
     component.deleteVariation();
     expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+  });
+
+  describe('settings', () => {
+    const reportTwoLines = () =>
+      engine.last!.onUpdate([
+        { multipv: 1, depth: 12, cp: 30, pv: ['e2e4'] },
+        { multipv: 2, depth: 12, cp: 20, pv: ['d2d4'] },
+      ]);
+
+    it('shows one or two arrows, or none', () => {
+      reportTwoLines();
+      expect(component.arrows().length).toBe(2);
+
+      component.updateSettings({ arrowCount: 1 });
+      expect(component.arrows().length).toBe(1);
+      expect(component.arrows()[0].best).toBe(true);
+
+      component.updateSettings({ showArrows: false });
+      expect(component.arrows().length).toBe(0);
+    });
+
+    it('restarts the engine with the chosen depth and remembers it', () => {
+      expect(engine.last!.options.depth).toBe(18);
+
+      component.setEngineDepth(24);
+      fixture.detectChanges();
+
+      expect(engine.last!.options.depth).toBe(24);
+      expect(JSON.parse(localStorage.getItem('analysisSettings')!).engineDepth).toBe(24);
+    });
+
+    it('clamps the depth to the allowed range', () => {
+      component.setEngineDepth(99);
+      expect(component.settings().engineDepth).toBe(30);
+      component.setEngineDepth(1);
+      expect(component.settings().engineDepth).toBe(8);
+    });
   });
 });
