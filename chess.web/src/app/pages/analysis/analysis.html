@@ -3,6 +3,7 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <a mat-button routerLink="/">&larr; Back to lobby</a>
       <div class="flex gap-2">
+        <button mat-stroked-button (click)="toggleArrows()">{{ showArrows() ? 'Hide arrows' : 'Show arrows' }}</button>
         <button mat-stroked-button (click)="flip()">Flip board</button>
         <button mat-stroked-button (click)="reset()">New board</button>
       </div>
@@ -128,6 +129,17 @@
                   <app-piece-sprite [piece]="pv.piece" [transform]="pieceTransform(pv)" />
                 }
               </div>
+
+              <!-- Engine arrows, above the pieces; viewBox units are squares. -->
+              <svg class="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 8 8" aria-hidden="true">
+                @for (arrow of arrows(); track $index) {
+                  <polygon
+                    [attr.points]="arrow.points"
+                    [class.engine-arrow-best]="arrow.best"
+                    [class.engine-arrow-alt]="!arrow.best"
+                  />
+                }
+              </svg>
 
               @if (pendingPromotion()) {
                 <div class="absolute inset-0 flex items-center justify-center bg-black/40">

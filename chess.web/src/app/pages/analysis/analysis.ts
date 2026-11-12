@@ -53,6 +53,11 @@ interface Evaluation {
   terminal?: 'white-mated' | 'black-mated' | 'draw';
 }
 
+interface EngineArrow {
+  points: string; // SVG polygon in board units (each square is 1×1)
+  best: boolean;
+}
+
 interface DisplayLine {
   label: string;
   favoursWhite: boolean;
@@ -80,6 +85,7 @@ export class Analysis implements OnInit, OnDestroy {
   protected readonly whiteName = signal('White');
   protected readonly blackName = signal('Black');
   protected readonly flipped = signal(false);
+  protected readonly showArrows = signal(true);
 
   protected readonly selected = signal<Coord | null>(null);
   protected readonly pendingPromotion = signal<{ from: Coord; to: Coord } | null>(null);
@@ -172,6 +178,25 @@ export class Analysis implements OnInit, OnDestroy {
       moves: pvToSan(shown.fen, line.pv),
       firstMove: current ? (line.pv[0] ?? null) : null,
     }));
+  });
+
+  protected readonly arrows = computed<EngineArrow[]>(() => {
+    if (!this.showArrows()) {
+      return [];
+    }
+    const flip = this.flipped();
+    return this.displayLines()
+      .map((line, i) => ({ uci: line.firstMove, best: i === 0 }))
+      .filter((a): a is { uci: string; best: boolean } => !!a.uci)
+      .reverse() // draw the best arrow last so it sits on top
+      .map(({ uci, best }) => ({
+        best,
+        points: arrowPolygon(
+          squareCenter(parseSquare(uci.slice(0, 2)), flip),
+          squareCenter(parseSquare(uci.slice(2, 4)), flip),
+          best ? 0.18 : 0.12
+        ),
+      }));
   });
 
   protected readonly moveRows = computed<MoveRow[]>(() => {
@@ -383,6 +408,10 @@ export class Analysis implements OnInit, OnDestroy {
     this.flipped.update((f) => !f);
   }
 
+  protected toggleArrows(): void {
+    this.showArrows.update((v) => !v);
+  }
+
   // ---- editing the tree ----
 
   // Moves the variation containing the current position one level up (swapping it with
@@ -574,6 +603,43 @@ function buildMoveRows(root: MoveNode): MoveRow[] {
     }
   }
   return rows;
+}
+
+// ---- arrows ----
+
+// Centre of a square in on-screen board units, matching pieceTransform()'s flip logic.
+function squareCenter(square: Coord, flip: boolean): { x: number; y: number } {
+  const col = flip ? 7 - square.x : square.x;
+  const row = flip ? square.y : 7 - square.y;
+  return { x: col + 0.5, y: row + 0.5 };
+}
+
+// An arrow from `from` to `to` as a single polygon: a shaft of width `shaft` and a
+// triangular head whose tip lands on the target square's centre.
+function arrowPolygon(from: { x: number; y: number }, to: { x: number; y: number }, shaft: number): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+
+  const headLength = Math.min(0.45, len * 0.6);
+  const headWidth = shaft * 2.6;
+  const baseX = to.x - ux * headLength;
+  const baseY = to.y - uy * headLength;
+
+  const pts: [number, number][] = [
+    [from.x + (nx * shaft) / 2, from.y + (ny * shaft) / 2],
+    [baseX + (nx * shaft) / 2, baseY + (ny * shaft) / 2],
+    [baseX + (nx * headWidth) / 2, baseY + (ny * headWidth) / 2],
+    [to.x, to.y],
+    [baseX - (nx * headWidth) / 2, baseY - (ny * headWidth) / 2],
+    [baseX - (nx * shaft) / 2, baseY - (ny * shaft) / 2],
+    [from.x - (nx * shaft) / 2, from.y - (ny * shaft) / 2],
+  ];
+  return pts.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(' ');
 }
 
 // ---- misc helpers ----
