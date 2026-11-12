@@ -234,10 +234,7 @@
           </div>
 
           @if (inVariation()) {
-            <div class="flex items-center justify-between gap-2 border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
-              <button mat-button (click)="promoteVariation()" class="!min-w-0 !px-2 !text-xs" title="Move this variation one level up">
-                Promote
-              </button>
+            <div class="flex items-center justify-end border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
               <button mat-button (click)="deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
                 Delete variation
               </button>

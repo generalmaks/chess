@@ -38,7 +38,8 @@ describe('Analysis', () => {
 
   const mainLine = () => {
     const sans: string[] = [];
-    for (let n = component.root(); n.children[0]; n = n.children[0]) sans.push(n.children[0].san);
+    let n = component.root();
+    while ((n = n.children.find((c: any) => c.mainLine))) sans.push(n.san);
     return sans;
   };
 
@@ -70,17 +71,38 @@ describe('Analysis', () => {
     expect(component.root().children.length).toBe(1);
   });
 
-  it('promotes and deletes variations', () => {
+  it('treats moves played past the end of the game as a variation', () => {
+    component.goToEnd();
+    component.playEngineMove('f1b5');
+
+    expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    expect(component.inVariation()).toBe(true);
+    const rows = component.moveRows();
+    expect(rows[rows.length - 1].tokens.map((t: any) => t.text)).toEqual(['3. Bb5']);
+  });
+
+  it('treats every move on a new board as a variation', () => {
+    component.reset();
+    component.playEngineMove('e2e4');
+    component.playEngineMove('e7e5');
+
+    expect(mainLine()).toEqual([]);
+    expect(component.moveRows().map((r: any) => r.kind)).toEqual(['variation']);
+    expect(component.moveRows()[0].tokens.map((t: any) => t.text)).toEqual(['1. e4', 'e5']);
+  });
+
+  it('deletes a variation but never the loaded game', () => {
     component.stepForward();
     component.playEngineMove('c7c5');
+    component.playEngineMove('g1f3');
 
-    component.promoteVariation();
-    expect(mainLine()).toEqual(['e4', 'c5']);
-    expect(component.inVariation()).toBe(false);
-
-    component.goTo(component.root().children[0].children[1]); // the game's 1... e5
     component.deleteVariation();
-    expect(component.root().children[0].children.map((n: any) => n.san)).toEqual(['c5']);
     expect(component.current().san).toBe('e4');
+    expect(component.root().children[0].children.map((n: any) => n.san)).toEqual(['e5']);
+
+    component.stepForward(); // the game's 1... e5
+    expect(component.inVariation()).toBe(false);
+    component.deleteVariation();
+    expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
   });
 });

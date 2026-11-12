@@ -24,10 +24,14 @@ interface Coord {
 }
 
 // One position in the move tree. The root is the start position (no move); every other
-// node is the position after `san`. children[0] continues the current line ("main line"
-// at the top level) and children[1..] are alternative moves, i.e. variations.
+// node is the position after `san`. Main-line nodes come only from what was loaded (the
+// start position, a pasted FEN/PGN or a game handed over from review); every move played
+// on the board is a variation, even at the end of the game. A main-line node's main
+// continuation is always children[0], since loading creates it before any manual move.
+// Within a variation, children[0] continues it and children[1..] are sub-variations.
 interface MoveNode {
   id: number;
+  mainLine: boolean;
   parent: MoveNode | null;
   children: MoveNode[];
   fen: string;
@@ -102,11 +106,8 @@ export class Analysis implements OnInit, OnDestroy {
     return this.current().children.length > 0;
   });
 
-  // True when the current position is off the main line, so it can be promoted or deleted.
-  protected readonly inVariation = computed(() => {
-    this.treeVersion();
-    return variationRootOf(this.current()) !== null;
-  });
+  // True when the current position is in a manually played variation, so it can be deleted.
+  protected readonly inVariation = computed(() => !this.current().mainLine);
 
   private readonly chess = computed(() => new Chess(this.fen()));
   private readonly board = computed(() => toBoard(this.chess()));
@@ -369,7 +370,7 @@ export class Analysis implements OnInit, OnDestroy {
     const uci = move.from + move.to + (move.promotion ?? '');
     let node = parent.children.find((c) => c.uci === uci);
     if (!node) {
-      node = createChild(parent, move.san, uci, chess.fen(), from, to);
+      node = createChild(parent, move.san, uci, chess.fen(), from, to, false);
       this.treeVersion.update((v) => v + 1);
     }
     this.goTo(node);
@@ -413,17 +414,6 @@ export class Analysis implements OnInit, OnDestroy {
   }
 
   // ---- editing the tree ----
-
-  // Moves the variation containing the current position one level up (swapping it with
-  // the line it branched from). Repeating it eventually makes it the main line.
-  protected promoteVariation(): void {
-    const branch = variationRootOf(this.current());
-    if (!branch?.parent) return;
-    const siblings = branch.parent.children;
-    siblings.splice(siblings.indexOf(branch), 1);
-    siblings.unshift(branch);
-    this.treeVersion.update((v) => v + 1);
-  }
 
   // Removes the variation containing the current position, from its first move onwards.
   protected deleteVariation(): void {
@@ -519,7 +509,7 @@ export class Analysis implements OnInit, OnDestroy {
     for (const uci of uciMoves) {
       try {
         const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        node = createChild(node, m.san, uci, chess.fen(), parseSquare(m.from), parseSquare(m.to));
+        node = createChild(node, m.san, uci, chess.fen(), parseSquare(m.from), parseSquare(m.to), true);
       } catch {
         break;
       }
@@ -534,20 +524,51 @@ export class Analysis implements OnInit, OnDestroy {
 // ---- move tree helpers ----
 
 function createRoot(fen: string): MoveNode {
-  return { id: nextNodeId++, parent: null, children: [], fen, ply: 0, san: '', uci: '', from: null, to: null };
+  return {
+    id: nextNodeId++,
+    mainLine: true,
+    parent: null,
+    children: [],
+    fen,
+    ply: 0,
+    san: '',
+    uci: '',
+    from: null,
+    to: null,
+  };
 }
 
-function createChild(parent: MoveNode, san: string, uci: string, fen: string, from: Coord, to: Coord): MoveNode {
-  const node: MoveNode = { id: nextNodeId++, parent, children: [], fen, ply: parent.ply + 1, san, uci, from, to };
+function createChild(
+  parent: MoveNode,
+  san: string,
+  uci: string,
+  fen: string,
+  from: Coord,
+  to: Coord,
+  mainLine: boolean
+): MoveNode {
+  const node: MoveNode = {
+    id: nextNodeId++,
+    mainLine,
+    parent,
+    children: [],
+    fen,
+    ply: parent.ply + 1,
+    san,
+    uci,
+    from,
+    to,
+  };
   parent.children.push(node);
   return node;
 }
 
-// The nearest ancestor-or-self that is an alternative (not its parent's first child),
-// i.e. where the variation containing `node` branches off. Null on the main line.
+// The first move of the innermost variation containing `node`: the nearest
+// ancestor-or-self that either leaves the main line or is a sub-variation (not its
+// parent's first child). Null on the main line.
 function variationRootOf(node: MoveNode): MoveNode | null {
-  for (let n: MoveNode | null = node; n?.parent; n = n.parent) {
-    if (n.parent.children[0] !== n) return n;
+  for (let n: MoveNode | null = node; n?.parent && !n.mainLine; n = n.parent) {
+    if (n.parent.mainLine || n.parent.children[0] !== n) return n;
   }
   return null;
 }
@@ -586,21 +607,28 @@ function lineTokens(start: MoveNode): MoveToken[] {
 
 function buildMoveRows(root: MoveNode): MoveRow[] {
   const rows: MoveRow[] = [];
-  for (let parent = root; parent.children[0]; parent = parent.children[0]) {
-    const main = parent.children[0];
-    const last = rows[rows.length - 1];
-
-    if (moverIsWhite(main)) {
-      rows.push({ kind: 'pair', number: moveNumberOf(main), white: main, black: null });
-    } else if (last?.kind === 'pair' && last.black === null && last.white !== null) {
-      last.black = main;
-    } else {
-      rows.push({ kind: 'pair', number: moveNumberOf(main), white: null, black: main });
+  let parent = root;
+  while (true) {
+    const main = parent.children.find((c) => c.mainLine);
+    if (main) {
+      const last = rows[rows.length - 1];
+      if (moverIsWhite(main)) {
+        rows.push({ kind: 'pair', number: moveNumberOf(main), white: main, black: null });
+      } else if (last?.kind === 'pair' && last.black === null && last.white !== null) {
+        last.black = main;
+      } else {
+        rows.push({ kind: 'pair', number: moveNumberOf(main), white: null, black: main });
+      }
     }
 
-    for (const alt of parent.children.slice(1)) {
+    // Manual moves from this position: alternatives to `main`, or — past the end of the
+    // loaded line — continuations of it.
+    for (const alt of parent.children.filter((c) => !c.mainLine)) {
       rows.push({ kind: 'variation', tokens: lineTokens(alt) });
     }
+
+    if (!main) break;
+    parent = main;
   }
   return rows;
 }
