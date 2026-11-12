@@ -171,37 +171,66 @@
           <div class="border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
             <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Moves</h2>
           </div>
-          <ol class="max-h-[22rem] overflow-y-auto px-3 py-2 text-sm">
-            @for (pair of movePairs(); track pair.number) {
-              <li class="flex items-center gap-2 py-0.5">
-                <span class="w-6 shrink-0 text-[var(--mat-sys-outline)]">{{ pair.number }}.</span>
-                @if (pair.white; as white) {
-                  <button
-                    type="button"
-                    (click)="viewMove(white.ply)"
-                    class="w-14 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                    [class.move-active]="currentPly() === white.ply"
-                  >
-                    {{ white.san }}
-                  </button>
-                } @else {
-                  <span class="w-14 shrink-0 px-1 text-[var(--mat-sys-outline)]">&hellip;</span>
-                }
-                @if (pair.black; as black) {
-                  <button
-                    type="button"
-                    (click)="viewMove(black.ply)"
-                    class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                    [class.move-active]="currentPly() === black.ply"
-                  >
-                    {{ black.san }}
-                  </button>
-                }
-              </li>
+          <div class="max-h-[22rem] overflow-y-auto px-3 py-2 text-sm">
+            @for (row of moveRows(); track $index) {
+              @if (row.kind === 'pair') {
+                <div class="flex items-center gap-2 py-0.5">
+                  <span class="w-6 shrink-0 text-[var(--mat-sys-outline)]">{{ row.number }}.</span>
+                  @if (row.white; as white) {
+                    <button
+                      type="button"
+                      (click)="goTo(white)"
+                      class="w-14 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                      [class.move-active]="current() === white"
+                    >
+                      {{ white.san }}
+                    </button>
+                  } @else {
+                    <span class="w-14 shrink-0 px-1 text-[var(--mat-sys-outline)]">&hellip;</span>
+                  }
+                  @if (row.black; as black) {
+                    <button
+                      type="button"
+                      (click)="goTo(black)"
+                      class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                      [class.move-active]="current() === black"
+                    >
+                      {{ black.san }}
+                    </button>
+                  }
+                </div>
+              } @else {
+                <!-- A variation: an alternative to the main-line move just above it. -->
+                <div class="variation my-1 ml-2 border-l-2 border-[var(--mat-sys-outline-variant)] pl-2 text-xs leading-6 text-[var(--mat-sys-on-surface-variant)]">
+                  @for (token of row.tokens; track $index) {
+                    @if (token.kind === 'move') {
+                      <button
+                        type="button"
+                        (click)="goTo(token.node)"
+                        class="rounded px-0.5 hover:bg-[var(--mat-sys-surface-container-low)]"
+                        [class.move-active]="current() === token.node"
+                      >{{ token.text }}</button>
+                    } @else {
+                      <span class="text-[var(--mat-sys-outline)]">{{ token.text }}</span>
+                    }
+                  }
+                </div>
+              }
             } @empty {
-              <li class="py-1 text-[var(--mat-sys-outline)]">Make a move on the board</li>
+              <p class="py-1 text-[var(--mat-sys-outline)]">Make a move on the board</p>
             }
-          </ol>
+          </div>
+
+          @if (inVariation()) {
+            <div class="flex items-center justify-between gap-2 border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
+              <button mat-button (click)="promoteVariation()" class="!min-w-0 !px-2 !text-xs" title="Move this variation one level up">
+                Promote
+              </button>
+              <button mat-button (click)="deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
+                Delete variation
+              </button>
+            </div>
+          }
 
           <div class="flex items-center justify-between border-t border-[var(--mat-sys-outline-variant)] px-3 py-2">
             <button
@@ -213,7 +242,7 @@
             >
               &lt;
             </button>
-            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">{{ currentPly() }} / {{ lastPly() }}</span>
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">ply {{ currentPly() }}</span>
             <button
               matButton="elevated"
               (click)="stepForward()"

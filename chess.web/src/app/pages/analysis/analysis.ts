@@ -23,24 +23,28 @@ interface Coord {
   y: number;
 }
 
-interface PlayedMove {
+// One position in the move tree. The root is the start position (no move); every other
+// node is the position after `san`. children[0] continues the current line ("main line"
+// at the top level) and children[1..] are alternative moves, i.e. variations.
+interface MoveNode {
+  id: number;
+  parent: MoveNode | null;
+  children: MoveNode[];
+  fen: string;
+  ply: number;
   san: string;
   uci: string;
-  fen: string; // position after the move
-  from: Coord;
-  to: Coord;
+  from: Coord | null;
+  to: Coord | null;
 }
 
-interface MoveCell {
-  san: string;
-  ply: number;
-}
+type MoveToken = { kind: 'move'; node: MoveNode; text: string } | { kind: 'text'; text: string };
 
-interface MovePair {
-  number: number;
-  white: MoveCell | null; // null when the line starts with Black to move
-  black: MoveCell | null;
-}
+// The move list: main-line moves in White/Black pairs, with each set of variations shown
+// as its own indented row right after the main-line move it is an alternative to.
+type MoveRow =
+  | { kind: 'pair'; number: number; white: MoveNode | null; black: MoveNode | null }
+  | { kind: 'variation'; tokens: MoveToken[] };
 
 interface Evaluation {
   cp?: number;
@@ -56,6 +60,8 @@ interface DisplayLine {
   firstMove: string | null; // UCI, only when the line belongs to the shown position
 }
 
+let nextNodeId = 0;
+
 @Component({
   selector: 'app-analysis',
   imports: [RouterLink, MatButtonModule, MatCardModule, PieceSprite],
@@ -65,11 +71,11 @@ interface DisplayLine {
 export class Analysis implements OnInit, OnDestroy {
   private readonly stockfish = inject(Stockfish);
 
-  // The board's state is just a start position plus a single line of moves. Playing a
-  // different move from an earlier ply replaces everything after it (no variation tree).
-  protected readonly startFen = signal(DEFAULT_POSITION);
-  protected readonly moves = signal<PlayedMove[]>([]);
-  protected readonly currentPly = signal(0);
+  // The tree is mutated in place; bumping treeVersion tells computeds that read its shape
+  // (the move list, navigation) to recompute.
+  private readonly root = signal<MoveNode>(createRoot(DEFAULT_POSITION));
+  private readonly treeVersion = signal(0);
+  protected readonly current = signal<MoveNode>(this.root());
 
   protected readonly whiteName = signal('White');
   protected readonly blackName = signal('Black');
@@ -82,18 +88,22 @@ export class Analysis implements OnInit, OnDestroy {
   protected readonly importError = signal<string | null>(null);
   protected readonly copied = signal(false);
 
-  protected readonly lastPly = computed(() => this.moves().length);
-  protected readonly canStepBack = computed(() => this.currentPly() > 0);
-  protected readonly canStepForward = computed(() => this.currentPly() < this.lastPly());
+  protected readonly fen = computed(() => this.current().fen);
+  protected readonly currentPly = computed(() => this.current().ply);
+  protected readonly canStepBack = computed(() => this.current().parent !== null);
+  protected readonly canStepForward = computed(() => {
+    this.treeVersion();
+    return this.current().children.length > 0;
+  });
 
-  protected readonly fen = computed(() => {
-    const ply = this.currentPly();
-    return ply === 0 ? this.startFen() : this.moves()[ply - 1].fen;
+  // True when the current position is off the main line, so it can be promoted or deleted.
+  protected readonly inVariation = computed(() => {
+    this.treeVersion();
+    return variationRootOf(this.current()) !== null;
   });
 
   private readonly chess = computed(() => new Chess(this.fen()));
   private readonly board = computed(() => toBoard(this.chess()));
-  protected readonly lastMove = computed(() => this.moves()[this.currentPly() - 1] ?? null);
   protected readonly sideToMove = computed(() => this.chess().turn());
 
   protected readonly legalTargets = computed<Coord[]>(() => {
@@ -164,26 +174,9 @@ export class Analysis implements OnInit, OnDestroy {
     }));
   });
 
-  protected readonly movePairs = computed<MovePair[]>(() => {
-    const moves = this.moves();
-    const [, turn, , , , fullmove] = this.startFen().split(' ');
-    const pairs: MovePair[] = [];
-    let number = +fullmove;
-    let i = 0;
-
-    if (turn === 'b' && moves.length > 0) {
-      pairs.push({ number, white: null, black: { san: moves[0].san, ply: 1 } });
-      number++;
-      i = 1;
-    }
-    for (; i < moves.length; i += 2) {
-      pairs.push({
-        number: number++,
-        white: { san: moves[i].san, ply: i + 1 },
-        black: moves[i + 1] ? { san: moves[i + 1].san, ply: i + 2 } : null,
-      });
-    }
-    return pairs;
+  protected readonly moveRows = computed<MoveRow[]>(() => {
+    this.treeVersion();
+    return buildMoveRows(this.root());
   });
 
   protected readonly topName = computed(() => (this.flipped() ? this.whiteName() : this.blackName()));
@@ -280,8 +273,8 @@ export class Analysis implements OnInit, OnDestroy {
   }
 
   protected isLastMoveSquare(square: Coord): boolean {
-    const m = this.lastMove();
-    return !!m && ((m.from.x === square.x && m.from.y === square.y) || (m.to.x === square.x && m.to.y === square.y));
+    const { from, to } = this.current();
+    return (from?.x === square.x && from?.y === square.y) || (to?.x === square.x && to?.y === square.y);
   }
 
   protected pieceTransform(pv: PieceView): string {
@@ -331,8 +324,12 @@ export class Analysis implements OnInit, OnDestroy {
     }
   }
 
+  // Plays a move from the current position. If that move was already played here (in any
+  // line) it just steps into it; otherwise it starts a new variation, leaving the existing
+  // continuation — e.g. the rest of an imported game — untouched.
   private playMove(from: Coord, to: Coord, promotion?: string): void {
-    const chess = new Chess(this.fen());
+    const parent = this.current();
+    const chess = new Chess(parent.fen);
     let move;
     try {
       move = chess.move({
@@ -344,34 +341,69 @@ export class Analysis implements OnInit, OnDestroy {
       return;
     }
 
-    const ply = this.currentPly();
     const uci = move.from + move.to + (move.promotion ?? '');
-    // Replaying the move that already follows just steps forward and keeps the rest of the line.
-    if (this.moves()[ply]?.uci !== uci) {
-      const played: PlayedMove = { san: move.san, uci, fen: chess.fen(), from, to };
-      this.moves.update((moves) => [...moves.slice(0, ply), played]);
+    let node = parent.children.find((c) => c.uci === uci);
+    if (!node) {
+      node = createChild(parent, move.san, uci, chess.fen(), from, to);
+      this.treeVersion.update((v) => v + 1);
     }
-    this.currentPly.set(ply + 1);
+    this.goTo(node);
   }
 
   // ---- navigation ----
 
-  protected viewMove(ply: number): void {
+  protected goTo(node: MoveNode): void {
     this.selected.set(null);
     this.pendingPromotion.set(null);
-    this.currentPly.set(Math.max(0, Math.min(ply, this.lastPly())));
+    this.current.set(node);
   }
 
   protected stepBack(): void {
-    this.viewMove(this.currentPly() - 1);
+    const parent = this.current().parent;
+    if (parent) this.goTo(parent);
   }
 
   protected stepForward(): void {
-    this.viewMove(this.currentPly() + 1);
+    const next = this.current().children[0];
+    if (next) this.goTo(next);
+  }
+
+  protected goToStart(): void {
+    this.goTo(this.root());
+  }
+
+  // Follows the current line (first child at each step) to its last move.
+  protected goToEnd(): void {
+    let node = this.current();
+    while (node.children[0]) node = node.children[0];
+    this.goTo(node);
   }
 
   protected flip(): void {
     this.flipped.update((f) => !f);
+  }
+
+  // ---- editing the tree ----
+
+  // Moves the variation containing the current position one level up (swapping it with
+  // the line it branched from). Repeating it eventually makes it the main line.
+  protected promoteVariation(): void {
+    const branch = variationRootOf(this.current());
+    if (!branch?.parent) return;
+    const siblings = branch.parent.children;
+    siblings.splice(siblings.indexOf(branch), 1);
+    siblings.unshift(branch);
+    this.treeVersion.update((v) => v + 1);
+  }
+
+  // Removes the variation containing the current position, from its first move onwards.
+  protected deleteVariation(): void {
+    const branch = variationRootOf(this.current());
+    if (!branch?.parent) return;
+    const parent = branch.parent;
+    parent.children.splice(parent.children.indexOf(branch), 1);
+    this.treeVersion.update((v) => v + 1);
+    this.goTo(parent);
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -387,10 +419,10 @@ export class Analysis implements OnInit, OnDestroy {
         this.stepForward();
         break;
       case 'Home':
-        this.viewMove(0);
+        this.goToStart();
         break;
       case 'End':
-        this.viewMove(this.lastPly());
+        this.goToEnd();
         break;
       default:
         return;
@@ -446,35 +478,105 @@ export class Analysis implements OnInit, OnDestroy {
     this.whiteName.set(imported.whiteName ?? 'White');
     this.blackName.set(imported.blackName ?? 'Black');
     this.flipped.set(imported.orientation === 'Black');
-    this.currentPly.set(0);
+    this.goToStart();
   }
 
-  // Replaces the board's line with `uciMoves` played from `fen`, showing the final position.
+  // Replaces the whole tree with a single main line of `uciMoves` played from `fen`,
+  // showing its final position.
   private loadLine(fen: string, uciMoves: string[]): void {
     const chess = new Chess(fen);
-    const played: PlayedMove[] = [];
+    const root = createRoot(chess.fen());
+    let node = root;
     for (const uci of uciMoves) {
       try {
         const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        played.push({
-          san: m.san,
-          uci,
-          fen: chess.fen(),
-          from: parseSquare(m.from),
-          to: parseSquare(m.to),
-        });
+        node = createChild(node, m.san, uci, chess.fen(), parseSquare(m.from), parseSquare(m.to));
       } catch {
         break;
       }
     }
 
-    this.selected.set(null);
-    this.pendingPromotion.set(null);
-    this.startFen.set(new Chess(fen).fen());
-    this.moves.set(played);
-    this.currentPly.set(played.length);
+    this.root.set(root);
+    this.treeVersion.update((v) => v + 1);
+    this.goTo(node);
   }
 }
+
+// ---- move tree helpers ----
+
+function createRoot(fen: string): MoveNode {
+  return { id: nextNodeId++, parent: null, children: [], fen, ply: 0, san: '', uci: '', from: null, to: null };
+}
+
+function createChild(parent: MoveNode, san: string, uci: string, fen: string, from: Coord, to: Coord): MoveNode {
+  const node: MoveNode = { id: nextNodeId++, parent, children: [], fen, ply: parent.ply + 1, san, uci, from, to };
+  parent.children.push(node);
+  return node;
+}
+
+// The nearest ancestor-or-self that is an alternative (not its parent's first child),
+// i.e. where the variation containing `node` branches off. Null on the main line.
+function variationRootOf(node: MoveNode): MoveNode | null {
+  for (let n: MoveNode | null = node; n?.parent; n = n.parent) {
+    if (n.parent.children[0] !== n) return n;
+  }
+  return null;
+}
+
+// The move that led to `node` was made by whoever was to move in its parent's position.
+function moverIsWhite(node: MoveNode): boolean {
+  return node.parent!.fen.split(' ')[1] === 'w';
+}
+
+function moveNumberOf(node: MoveNode): number {
+  return +node.parent!.fen.split(' ')[5];
+}
+
+function moveText(node: MoveNode, forceNumber: boolean): string {
+  if (moverIsWhite(node)) return `${moveNumberOf(node)}. ${node.san}`;
+  return forceNumber ? `${moveNumberOf(node)}… ${node.san}` : node.san;
+}
+
+// PGN-style tokens for the line starting at `start` (following first children), with
+// nested alternatives in parentheses right after the move they replace.
+function lineTokens(start: MoveNode): MoveToken[] {
+  const tokens: MoveToken[] = [];
+  let showNumber = true;
+  for (let n: MoveNode | undefined = start; n; n = n.children[0]) {
+    tokens.push({ kind: 'move', node: n, text: moveText(n, showNumber) });
+    showNumber = false;
+
+    const alternatives = n !== start ? n.parent!.children.slice(1) : [];
+    for (const alt of alternatives) {
+      tokens.push({ kind: 'text', text: '(' }, ...lineTokens(alt), { kind: 'text', text: ')' });
+      showNumber = true;
+    }
+  }
+  return tokens;
+}
+
+function buildMoveRows(root: MoveNode): MoveRow[] {
+  const rows: MoveRow[] = [];
+  for (let parent = root; parent.children[0]; parent = parent.children[0]) {
+    const main = parent.children[0];
+    const last = rows[rows.length - 1];
+
+    if (moverIsWhite(main)) {
+      rows.push({ kind: 'pair', number: moveNumberOf(main), white: main, black: null });
+    } else if (last?.kind === 'pair' && last.black === null && last.white !== null) {
+      last.black = main;
+    } else {
+      rows.push({ kind: 'pair', number: moveNumberOf(main), white: null, black: main });
+    }
+
+    for (const alt of parent.children.slice(1)) {
+      rows.push({ kind: 'variation', tokens: lineTokens(alt) });
+    }
+  }
+  return rows;
+}
+
+// ---- misc helpers ----
 
 function parseSquare(square: string): Coord {
   return { x: square.charCodeAt(0) - 97, y: +square[1] - 1 };
