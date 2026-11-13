@@ -60,3 +60,57 @@
   fill: #15803d;
   fill-opacity: 0.4;
 }
+
+// ---- game review ----
+
+.review-button {
+  --mat-button-filled-container-color: #16a34a;
+  --mat-button-filled-label-text-color: #ffffff;
+}
+
+.review-best { color: #16a34a; }
+.review-excellent { color: #22c55e; }
+.review-good { color: #84cc16; }
+.review-inaccuracy { color: #eab308; }
+.review-mistake { color: #f97316; }
+.review-blunder { color: #dc2626; }
+
+// Solid badge in the move feedback row, coloured by the classification class above.
+.review-badge.review-best { background-color: #16a34a; color: #fff; }
+.review-badge.review-excellent { background-color: #22c55e; color: #fff; }
+.review-badge.review-good { background-color: #84cc16; color: #fff; }
+.review-badge.review-inaccuracy { background-color: #eab308; color: #fff; }
+.review-badge.review-mistake { background-color: #f97316; color: #fff; }
+.review-badge.review-blunder { background-color: #dc2626; color: #fff; }
+
+.review-graph {
+  background-color: #262421;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.review-graph-white {
+  fill: #f5f5f4;
+}
+
+.review-graph-mid {
+  stroke: #a8a29e;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.review-graph-cursor {
+  width: 2px;
+  margin-left: -1px;
+  background-color: var(--mat-sys-primary);
+  pointer-events: none;
+}
+
+.review-graph-marker {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  border: 1.5px solid #fff;
+  pointer-events: auto;
+}

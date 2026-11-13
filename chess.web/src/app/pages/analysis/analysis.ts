@@ -5,6 +5,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSliderModule } from '@angular/material/slider';
 import { Chess, DEFAULT_POSITION, Square as ChessSquare, validateFen } from 'chess.js';
@@ -14,10 +15,12 @@ import { Board, squareName } from '../../core/algebraic-notation';
 import { diffPieceViews, PieceView } from '../../core/piece-diff';
 import { EngineLine, Stockfish } from '../../core/stockfish';
 import { PieceSprite } from '../game/piece-sprite';
+import { GameReviewService, MoveFeedback } from './game-review.service';
+import { Coord, MoveNode, createChild, createRoot, moveNumberOf, moveText, moverIsWhite } from './move-tree';
 
 const ENGINE_LINES = 2;
 export const MIN_ENGINE_DEPTH = 8;
-export const MAX_ENGINE_DEPTH = 30;
+export const MAX_ENGINE_DEPTH = 20;
 const SETTINGS_STORAGE_KEY = 'analysisSettings';
 
 interface AnalysisSettings {
@@ -32,31 +35,6 @@ const DEFAULT_SETTINGS: AnalysisSettings = { showArrows: true, arrowCount: 2, en
 const MIN_DISPLAY_DEPTH = 10;
 const MAX_LINE_MOVES = 12;
 const PROMOTION_PIECES = ['q', 'r', 'b', 'n'] as const;
-
-interface Coord {
-  x: number;
-  y: number;
-}
-
-// One position in the move tree. The root is the start position (no move); every other
-// node is the position after `san`. Main-line nodes come only from what was loaded (the
-// start position, a pasted FEN/PGN or a game handed over from review); every move played
-// on the board is a variation, even at the end of the game. A main-line node's main
-// continuation is always children[0], since loading creates it before any manual move.
-// Within a variation, children[0] continues it and children[1..] are sub-variations.
-interface MoveNode {
-  id: number;
-  mainLine: boolean;
-  parent: MoveNode | null;
-  children: MoveNode[];
-  fen: string;
-  ply: number;
-  san: string;
-  uci: string;
-  from: Coord | null;
-  to: Coord | null;
-}
-
 type MoveToken = { kind: 'move'; node: MoveNode; text: string } | { kind: 'text'; text: string };
 
 // The move list: main-line moves in White/Black pairs, with each set of variations shown
@@ -84,8 +62,6 @@ interface DisplayLine {
   firstMove: string | null; // UCI, only when the line belongs to the shown position
 }
 
-let nextNodeId = 0;
-
 @Component({
   selector: 'app-analysis',
   imports: [
@@ -95,15 +71,18 @@ let nextNodeId = 0;
     MatCardModule,
     MatIconModule,
     MatMenuModule,
+    MatProgressBarModule,
     MatSlideToggleModule,
     MatSliderModule,
     PieceSprite,
   ],
   templateUrl: './analysis.html',
   styleUrl: './analysis.scss',
+  providers: [GameReviewService],
 })
 export class Analysis implements OnInit, OnDestroy {
   private readonly stockfish = inject(Stockfish);
+  protected readonly review = inject(GameReviewService);
 
   // The tree is mutated in place; bumping treeVersion tells computeds that read its shape
   // (the move list, navigation) to recompute.
@@ -233,6 +212,20 @@ export class Analysis implements OnInit, OnDestroy {
       }));
   });
 
+  // ---- game review ----
+
+  private readonly mainLineNodes = computed<MoveNode[]>(() => {
+    this.treeVersion();
+    const nodes = [this.root()];
+    let node: MoveNode | undefined = this.root();
+    while ((node = node.children.find((c) => c.mainLine))) nodes.push(node);
+    return nodes;
+  });
+
+  protected readonly canReview = computed(() => this.mainLineNodes().length > 1 && !this.review.isRunning());
+  protected readonly currentFeedback = computed<MoveFeedback | null>(() => this.review.feedbackFor(this.current()));
+  protected readonly graphCursor = computed(() => this.review.graphPositionOf(this.current()));
+
   protected readonly moveRows = computed<MoveRow[]>(() => {
     this.treeVersion();
     return buildMoveRows(this.root());
@@ -277,7 +270,13 @@ export class Analysis implements OnInit, OnDestroy {
     // previous search, so scrubbing quickly through moves stays responsive.
     effect(() => {
       const fen = this.fen();
+
       const depth = this.settings().engineDepth;
+      // A running game review has the (single) engine to itself; live analysis resumes
+      // when it finishes, because this effect re-runs on the status change.
+      if (this.review.isRunning()) {
+        return;
+      }
       if (this.gameOverInPosition()) {
         this.stockfish.stop();
         return;
@@ -428,6 +427,7 @@ export class Analysis implements OnInit, OnDestroy {
   protected stepForward(): void {
     const next = this.current().children[0];
     if (next) this.goTo(next);
+
   }
 
   protected goToStart(): void {
@@ -497,6 +497,20 @@ export class Analysis implements OnInit, OnDestroy {
     event.preventDefault();
   }
 
+  // ---- game review ----
+
+  protected startReview(): void {
+    if (this.canReview()) {
+      void this.review.start(this.mainLineNodes(), this.settings().engineDepth);
+    }
+  }
+
+  protected onGraphClick(event: MouseEvent): void {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const node = this.review.nodeAtGraphPosition((event.clientX - rect.left) / rect.width);
+    if (node) this.goTo(node);
+  }
+
   // ---- loading positions ----
 
   protected reset(): void {
@@ -563,6 +577,7 @@ export class Analysis implements OnInit, OnDestroy {
       }
     }
 
+    this.review.reset();
     this.root.set(root);
     this.treeVersion.update((v) => v + 1);
     this.goTo(node);
@@ -570,46 +585,6 @@ export class Analysis implements OnInit, OnDestroy {
 }
 
 // ---- move tree helpers ----
-
-function createRoot(fen: string): MoveNode {
-  return {
-    id: nextNodeId++,
-    mainLine: true,
-    parent: null,
-    children: [],
-    fen,
-    ply: 0,
-    san: '',
-    uci: '',
-    from: null,
-    to: null,
-  };
-}
-
-function createChild(
-  parent: MoveNode,
-  san: string,
-  uci: string,
-  fen: string,
-  from: Coord,
-  to: Coord,
-  mainLine: boolean
-): MoveNode {
-  const node: MoveNode = {
-    id: nextNodeId++,
-    mainLine,
-    parent,
-    children: [],
-    fen,
-    ply: parent.ply + 1,
-    san,
-    uci,
-    from,
-    to,
-  };
-  parent.children.push(node);
-  return node;
-}
 
 // The first move of the innermost variation containing `node`: the nearest
 // ancestor-or-self that either leaves the main line or is a sub-variation (not its
@@ -619,20 +594,6 @@ function variationRootOf(node: MoveNode): MoveNode | null {
     if (n.parent.mainLine || n.parent.children[0] !== n) return n;
   }
   return null;
-}
-
-// The move that led to `node` was made by whoever was to move in its parent's position.
-function moverIsWhite(node: MoveNode): boolean {
-  return node.parent!.fen.split(' ')[1] === 'w';
-}
-
-function moveNumberOf(node: MoveNode): number {
-  return +node.parent!.fen.split(' ')[5];
-}
-
-function moveText(node: MoveNode, forceNumber: boolean): string {
-  if (moverIsWhite(node)) return `${moveNumberOf(node)}. ${node.san}`;
-  return forceNumber ? `${moveNumberOf(node)}… ${node.san}` : node.san;
 }
 
 // PGN-style tokens for the line starting at `start` (following first children), with

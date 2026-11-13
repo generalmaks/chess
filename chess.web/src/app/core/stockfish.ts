@@ -17,11 +17,22 @@ export interface AnalysisOptions {
   multiPv?: number;
 }
 
+// Thrown (as a rejected evaluate() promise) when a search is replaced or stopped before
+// it finishes.
+export class EngineCancelledError extends Error {
+  constructor() {
+    super('Engine search was cancelled');
+  }
+}
+
 interface Job {
   fen: string;
   depth: number;
   multiPv: number;
   onUpdate: (lines: EngineLine[]) => void;
+  onDone?: (lines: EngineLine[]) => void;
+  onCancel?: () => void;
+  cancelled: boolean;
   lines: EngineLine[];
 }
 
@@ -57,26 +68,25 @@ export class Stockfish implements OnDestroy {
   // Starts analysing `fen`, calling onUpdate with the current best lines (sorted by
   // multipv) every time the engine reports progress. Replaces any running analysis.
   analyse(fen: string, onUpdate: (lines: EngineLine[]) => void, options: AnalysisOptions = {}): void {
-    const job: Job = {
-      fen,
-      depth: options.depth ?? 18,
-      multiPv: options.multiPv ?? 2,
-      onUpdate,
-      lines: [],
-    };
+    this.enqueue(this.createJob(fen, options, onUpdate));
+  }
 
-    if (this.current) {
-      this.pending = job;
-      this.send('stop');
-    } else {
-      void this.start(job);
-    }
+  // Searches `fen` to the requested depth and resolves with the final lines. Rejects with
+  // EngineCancelledError if another analyse()/evaluate()/stop() call supersedes it.
+  evaluate(fen: string, options: AnalysisOptions = {}): Promise<EngineLine[]> {
+    return new Promise((resolve, reject) => {
+      const job = this.createJob(fen, options, () => {});
+      job.onDone = resolve;
+      job.onCancel = () => reject(new EngineCancelledError());
+      this.enqueue(job);
+    });
   }
 
   stop(): void {
+    this.cancel(this.pending);
     this.pending = null;
     if (this.current) {
-      this.current.onUpdate = () => {};
+      this.cancel(this.current);
       this.send('stop');
     }
   }
@@ -84,6 +94,36 @@ export class Stockfish implements OnDestroy {
   ngOnDestroy(): void {
     this.send('quit');
     this.worker.terminate();
+  }
+
+  private createJob(fen: string, options: AnalysisOptions, onUpdate: (lines: EngineLine[]) => void): Job {
+    return {
+      fen,
+      depth: options.depth ?? 18,
+      multiPv: options.multiPv ?? 2,
+      onUpdate,
+      cancelled: false,
+      lines: [],
+    };
+  }
+
+  private enqueue(job: Job): void {
+    if (this.current) {
+      this.cancel(this.pending);
+      this.cancel(this.current);
+      this.pending = job;
+      this.send('stop');
+    } else {
+      void this.start(job);
+    }
+  }
+
+  private cancel(job: Job | null): void {
+    if (job && !job.cancelled) {
+      job.cancelled = true;
+      job.onUpdate = () => {};
+      job.onCancel?.();
+    }
   }
 
   private async start(job: Job): Promise<void> {
@@ -109,6 +149,9 @@ export class Stockfish implements OnDestroy {
 
     if (line.startsWith('bestmove')) {
       this.current = null;
+      if (!job.cancelled) {
+        job.onDone?.(job.lines);
+      }
       const next = this.pending;
       this.pending = null;
       if (next) {

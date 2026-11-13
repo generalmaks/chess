@@ -47,6 +47,10 @@
             </div>
           </div>
         </mat-menu>
+        <button mat-flat-button class="review-button" (click)="startReview()" [disabled]="!canReview()">
+          <mat-icon>insights</mat-icon>
+          Game review
+        </button>
         <button mat-stroked-button (click)="flip()">Flip board</button>
         <button mat-stroked-button (click)="reset()">New board</button>
       </div>
@@ -235,10 +239,10 @@
                     <button
                       type="button"
                       (click)="goTo(white)"
-                      class="w-14 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                      class="w-16 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
                       [class.move-active]="current() === white"
                     >
-                      {{ white.san }}
+                      {{ white.san }}@if (review.flagFor(white); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
                     </button>
                   } @else {
                     <span class="w-14 shrink-0 px-1 text-[var(--mat-sys-outline)]">&hellip;</span>
@@ -250,7 +254,7 @@
                       class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
                       [class.move-active]="current() === black"
                     >
-                      {{ black.san }}
+                      {{ black.san }}@if (review.flagFor(black); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
                     </button>
                   }
                 </div>
@@ -333,5 +337,131 @@
         </mat-card>
       </div>
     </div>
+
+    @if (review.hasResult()) {
+      <mat-card class="mt-6 !rounded-lg p-0">
+        <div class="flex items-center justify-between gap-3 border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
+          <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Game review</h2>
+          @if (review.status() === 'running') {
+            <div class="flex items-center gap-2 text-xs text-[var(--mat-sys-on-surface-variant)]">
+              <span>Analysing {{ review.progress().done }} / {{ review.progress().total }} · depth {{ review.depth() }}</span>
+              <button mat-button (click)="review.cancel()" class="!min-w-0 !px-2 !text-xs">Cancel</button>
+            </div>
+          } @else {
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">depth {{ review.depth() }}</span>
+          }
+        </div>
+        @if (review.status() === 'running') {
+          <mat-progress-bar
+            mode="determinate"
+            [value]="(review.progress().done / review.progress().total) * 100"
+          />
+        }
+
+        <div class="flex flex-col gap-4 p-3">
+          <!-- Feedback on the move that led to the current position -->
+          <div class="flex min-h-10 items-center gap-3 rounded-md bg-[var(--mat-sys-surface-container-low)] px-3 py-2 text-sm">
+            @if (currentFeedback(); as f) {
+              <span
+                class="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white review-badge"
+                [class]="f.info.colorClass"
+              >
+                {{ f.info.symbol }}
+              </span>
+              <span class="min-w-0 text-[var(--mat-sys-on-surface)]">
+                <strong>{{ f.san }}</strong> {{ f.info.phrase }}
+                @if (f.bestSan) {
+                  <span class="text-[var(--mat-sys-on-surface-variant)]"> · best was <strong>{{ f.bestSan }}</strong></span>
+                }
+              </span>
+              <span class="ml-auto shrink-0 font-mono text-xs text-[var(--mat-sys-on-surface-variant)]">
+                {{ f.accuracy.toFixed(0) }}% · {{ f.evalLabel }}
+              </span>
+            } @else {
+              <span class="text-[var(--mat-sys-on-surface-variant)]">
+                Select a move of the game to see feedback on it.
+              </span>
+            }
+          </div>
+
+          <!-- Evaluation graph: click to jump to a position -->
+          <div
+            class="review-graph relative h-28 w-full cursor-pointer overflow-hidden rounded"
+            (click)="onGraphClick($event)"
+            role="img"
+            aria-label="Evaluation graph of the game"
+          >
+            <svg
+              class="absolute inset-0 h-full w-full"
+              [attr.viewBox]="'0 0 ' + review.graph().width + ' 100'"
+              preserveAspectRatio="none"
+            >
+              @if (review.graph().area) {
+                <polygon class="review-graph-white" [attr.points]="review.graph().area" />
+              }
+              <line
+                class="review-graph-mid"
+                x1="0"
+                [attr.x2]="review.graph().width"
+                y1="50"
+                y2="50"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+            @if (graphCursor() !== null) {
+              <div class="review-graph-cursor absolute bottom-0 top-0" [style.left.%]="graphCursor()"></div>
+            }
+            @for (marker of review.graph().markers; track $index) {
+              <span
+                class="review-graph-marker absolute"
+                [class]="marker.colorClass"
+                [style.left.%]="marker.left"
+                [style.top.%]="marker.top"
+                [title]="marker.label"
+              ></span>
+            }
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-[1fr_2fr]">
+            <!-- Accuracy -->
+            <div class="grid grid-cols-2 gap-2">
+              <div class="flex flex-col items-center rounded-md bg-[#f5f5f4] px-2 py-3 text-[#1c1917]">
+                <span class="max-w-full truncate text-xs">{{ whiteName() }}</span>
+                <span class="text-2xl font-bold">{{ review.accuracy().white === null ? '–' : review.accuracy().white!.toFixed(1) }}</span>
+                <span class="text-[11px] opacity-70">accuracy</span>
+              </div>
+              <div class="flex flex-col items-center rounded-md bg-[#262421] px-2 py-3 text-[#fafaf9]">
+                <span class="max-w-full truncate text-xs">{{ blackName() }}</span>
+                <span class="text-2xl font-bold">{{ review.accuracy().black === null ? '–' : review.accuracy().black!.toFixed(1) }}</span>
+                <span class="text-[11px] opacity-70">accuracy</span>
+              </div>
+            </div>
+
+            <!-- Classification counts -->
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-xs text-[var(--mat-sys-on-surface-variant)]">
+                  <th class="pb-1 text-left font-medium"></th>
+                  <th class="w-20 pb-1 text-center font-medium">White</th>
+                  <th class="w-20 pb-1 text-center font-medium">Black</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of review.classCounts(); track row.classification) {
+                  <tr>
+                    <td class="py-0.5 text-[var(--mat-sys-on-surface)]">
+                      <span class="inline-block w-6 text-center font-bold" [class]="row.info.colorClass">{{ row.info.symbol }}</span>
+                      {{ row.info.label }}
+                    </td>
+                    <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.white }}</td>
+                    <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.black }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </mat-card>
+    }
   </div>
 </div>

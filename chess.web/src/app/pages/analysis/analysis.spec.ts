@@ -11,6 +11,14 @@ class FakeStockfish {
     this.last = { fen, onUpdate, options };
   }
   stop() {}
+  // Review searches: White is always +0.30 and the engine's best move is whatever the
+  // test puts in `bestMoves` for that FEN (default: the game's next move is not best).
+  bestMoves = new Map<string, string>();
+  evaluated: string[] = [];
+  async evaluate(fen: string) {
+    this.evaluated.push(fen);
+    return [{ multipv: 1, depth: 18, cp: 30, pv: [this.bestMoves.get(fen) ?? 'a2a3'] }];
+  }
 }
 
 // Protected members are exercised directly; the component is the unit under test.
@@ -135,18 +143,72 @@ describe('Analysis', () => {
     it('restarts the engine with the chosen depth and remembers it', () => {
       expect(engine.last!.options.depth).toBe(18);
 
-      component.setEngineDepth(24);
+      component.setEngineDepth(19);
       fixture.detectChanges();
 
-      expect(engine.last!.options.depth).toBe(24);
-      expect(JSON.parse(localStorage.getItem('analysisSettings')!).engineDepth).toBe(24);
+      expect(engine.last!.options.depth).toBe(19);
+      expect(JSON.parse(localStorage.getItem('analysisSettings')!).engineDepth).toBe(19);
     });
 
     it('clamps the depth to the allowed range', () => {
       component.setEngineDepth(99);
-      expect(component.settings().engineDepth).toBe(30);
+      expect(component.settings().engineDepth).toBe(20);
       component.setEngineDepth(1);
       expect(component.settings().engineDepth).toBe(8);
+    });
+  });
+
+  describe('game review', () => {
+    const flushReview = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+
+    it('evaluates every position of the game and scores the moves', async () => {
+      // 1. e4 is the engine's choice in the start position.
+      engine.bestMoves.set(component.root().fen, 'e2e4');
+
+      component.startReview();
+      expect(component.review.status()).toBe('running');
+      await flushReview();
+
+      expect(component.review.status()).toBe('done');
+      expect(engine.evaluated.length).toBe(5); // start + 4 moves
+      const e4 = component.root().children[0];
+      expect(component.review.moveReviews().get(e4.id).classification).toBe('best');
+      expect(component.review.accuracy().white).not.toBeNull();
+      expect(component.review.accuracy().black).not.toBeNull();
+      expect(component.review.graph().area).not.toBe('');
+
+      component.goTo(e4);
+      expect(component.currentFeedback().info.label).toBe('Best move');
+    });
+
+    it('flags a move that throws away the advantage', async () => {
+      const nf3 = component.root().children[0].children[0].children[0];
+      // After 2. Nf3 the position is suddenly -5 for White.
+      engine.evaluate = async (fen: string) => [
+        { multipv: 1, depth: 18, cp: fen === nf3.fen ? -500 : 30, pv: ['a2a3'] },
+      ];
+
+      component.startReview();
+      await flushReview();
+
+      expect(component.review.moveReviews().get(nf3.id).classification).toBe('blunder');
+      expect(component.review.flagFor(nf3).symbol).toBe('??');
+      // (Black's 2... Nc6, letting the eval swing back from -5, is flagged too.)
+      expect(component.review.graph().markers.map((m: any) => m.label)).toContain('2. Nf3 ??');
+
+      component.goTo(nf3);
+      expect(component.currentFeedback().bestSan).toBe('a3');
+    });
+
+    it('is discarded when another game is loaded', async () => {
+      component.startReview();
+      await flushReview();
+      component.reset();
+      expect(component.review.status()).toBe('idle');
+      expect(component.review.moveReviews().size).toBe(0);
+      expect(component.canReview()).toBe(false); // empty board, nothing to review
     });
   });
 });
