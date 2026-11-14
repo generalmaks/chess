@@ -12,7 +12,7 @@
           <div class="flex w-64 flex-col gap-4 px-4 py-3" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
             <mat-slide-toggle
               [checked]="settings().showArrows"
-              (change)="updateSettings({ showArrows: $event.checked })"
+              (change)="settingsStore.update({ showArrows: $event.checked })"
             >
               Show arrows
             </mat-slide-toggle>
@@ -23,7 +23,7 @@
                 class="w-full"
                 [value]="settings().arrowCount"
                 [disabled]="!settings().showArrows"
-                (change)="updateSettings({ arrowCount: $event.value })"
+                (change)="settingsStore.update({ arrowCount: $event.value })"
               >
                 <mat-button-toggle [value]="1" class="flex-1">Best move</mat-button-toggle>
                 <mat-button-toggle [value]="2" class="flex-1">Top 2</mat-button-toggle>
@@ -35,11 +35,11 @@
                 <span>Engine depth</span>
                 <span class="font-mono">{{ settings().engineDepth }}</span>
               </span>
-              <mat-slider [min]="minEngineDepth" [max]="maxEngineDepth" step="1" discrete class="!mx-0 !w-full">
+              <mat-slider [min]="settingsStore.minEngineDepth" [max]="settingsStore.maxEngineDepth" step="1" discrete class="!mx-0 !w-full">
                 <input
                   matSliderThumb
                   [value]="settings().engineDepth"
-                  (change)="setEngineDepth(+$any($event.target).value)"
+                  (change)="settingsStore.setEngineDepth(+$any($event.target).value)"
                   aria-label="Engine depth"
                 />
               </mat-slider>
@@ -61,22 +61,22 @@
       <div class="flex items-center justify-between border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
         <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Stockfish 19</h2>
         <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">
-          @if (gameOverInPosition()) {
+          @if (engine.gameOverInPosition()) {
             Game over
-          } @else if (engineDepth() > 0) {
-            depth {{ engineDepth() }}
+          } @else if (engine.engineDepth() > 0) {
+            depth {{ engine.engineDepth() }}
           } @else {
             thinking&hellip;
           }
         </span>
       </div>
       <ul class="px-3 py-2 text-sm">
-        @if (gameOverInPosition()) {
+        @if (engine.gameOverInPosition()) {
           <li class="flex h-16 items-center text-[var(--mat-sys-on-surface-variant)]">
             No engine lines — the game is over in this position.
           </li>
         } @else {
-          @for (line of displayLines(); track $index) {
+          @for (line of engine.displayLines(); track $index) {
             <li class="flex h-8 items-center gap-3">
               <span
                 class="w-14 shrink-0 rounded px-1.5 py-0.5 text-center font-mono text-xs font-bold"
@@ -120,19 +120,19 @@
             class="eval-bar relative mr-2 flex w-9 shrink-0 overflow-hidden rounded"
             [class.flex-col]="!flipped()"
             [class.flex-col-reverse]="flipped()"
-            [attr.aria-label]="'Evaluation ' + evalLabel()"
+            [attr.aria-label]="'Evaluation ' + engine.evalLabel()"
             role="img"
           >
             <div class="eval-black flex-1"></div>
-            <div class="eval-white transition-[height] duration-500" [style.height.%]="whiteBarPercent()"></div>
+            <div class="eval-white transition-[height] duration-500" [style.height.%]="engine.whiteBarPercent()"></div>
             <span
               class="pointer-events-none absolute left-0 right-0 py-1 text-center font-mono text-xs font-bold leading-4"
-              [class.bottom-0]="whiteAhead() !== flipped()"
-              [class.top-0]="whiteAhead() === flipped()"
-              [class.text-slate-900]="whiteAhead()"
-              [class.text-white]="!whiteAhead()"
+              [class.bottom-0]="engine.whiteAhead() !== flipped()"
+              [class.top-0]="engine.whiteAhead() === flipped()"
+              [class.text-slate-900]="engine.whiteAhead()"
+              [class.text-white]="!engine.whiteAhead()"
             >
-              {{ evalLabel() }}
+              {{ engine.evalLabel() }}
             </span>
           </div>
 
@@ -231,16 +231,16 @@
             <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Moves</h2>
           </div>
           <div class="max-h-[22rem] overflow-y-auto px-3 py-2 text-sm">
-            @for (row of moveRows(); track $index) {
+            @for (row of tree.moveRows(); track $index) {
               @if (row.kind === 'pair') {
                 <div class="flex items-center gap-2 py-0.5">
                   <span class="w-6 shrink-0 text-[var(--mat-sys-outline)]">{{ row.number }}.</span>
                   @if (row.white; as white) {
                     <button
                       type="button"
-                      (click)="goTo(white)"
+                      (click)="tree.goTo(white)"
                       class="w-16 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                      [class.move-active]="current() === white"
+                      [class.move-active]="tree.current() === white"
                     >
                       {{ white.san }}@if (review.flagFor(white); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
                     </button>
@@ -250,9 +250,9 @@
                   @if (row.black; as black) {
                     <button
                       type="button"
-                      (click)="goTo(black)"
+                      (click)="tree.goTo(black)"
                       class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                      [class.move-active]="current() === black"
+                      [class.move-active]="tree.current() === black"
                     >
                       {{ black.san }}@if (review.flagFor(black); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
                     </button>
@@ -265,9 +265,9 @@
                     @if (token.kind === 'move') {
                       <button
                         type="button"
-                        (click)="goTo(token.node)"
+                        (click)="tree.goTo(token.node)"
                         class="rounded px-0.5 hover:bg-[var(--mat-sys-surface-container-low)]"
-                        [class.move-active]="current() === token.node"
+                        [class.move-active]="tree.current() === token.node"
                       >{{ token.text }}</button>
                     } @else {
                       <span class="text-[var(--mat-sys-outline)]">{{ token.text }}</span>
@@ -280,9 +280,9 @@
             }
           </div>
 
-          @if (inVariation()) {
+          @if (tree.inVariation()) {
             <div class="flex items-center justify-end border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
-              <button mat-button (click)="deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
+              <button mat-button (click)="tree.deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
                 Delete variation
               </button>
             </div>
@@ -291,18 +291,18 @@
           <div class="flex items-center justify-between border-t border-[var(--mat-sys-outline-variant)] px-3 py-2">
             <button
               matButton="elevated"
-              (click)="stepBack()"
-              [disabled]="!canStepBack()"
+              (click)="tree.stepBack()"
+              [disabled]="!tree.canStepBack()"
               aria-label="Previous move"
               class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
             >
               &lt;
             </button>
-            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">ply {{ currentPly() }}</span>
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">ply {{ tree.currentPly() }}</span>
             <button
               matButton="elevated"
-              (click)="stepForward()"
-              [disabled]="!canStepForward()"
+              (click)="tree.stepForward()"
+              [disabled]="!tree.canStepForward()"
               aria-label="Next move"
               class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
             >
@@ -317,7 +317,7 @@
           </div>
           <div class="flex flex-col gap-2 px-3 py-2 text-sm">
             <div class="flex items-center gap-1">
-              <code class="min-w-0 flex-1 break-all rounded bg-[var(--mat-sys-surface-container-low)] px-2 py-0.5 text-[10px] text-[var(--mat-sys-on-surface-variant)]">{{ fen() }}</code>
+              <code class="min-w-0 flex-1 break-all rounded bg-[var(--mat-sys-surface-container-low)] px-2 py-0.5 text-[10px] text-[var(--mat-sys-on-surface-variant)]">{{ tree.fen() }}</code>
               <button mat-button (click)="copyFen()" class="!min-w-0 shrink-0 !px-2 !text-xs">
                 {{ copied() ? 'Copied!' : 'Copy' }}
               </button>
@@ -359,7 +359,7 @@
         }
 
         <div class="flex flex-col gap-4 p-3">
-          <!-- Feedback on the move that led to the current position -->
+          <!-- Feedback on the move that led to the tree.current position -->
           <div class="flex min-h-10 items-center gap-3 rounded-md bg-[var(--mat-sys-surface-container-low)] px-3 py-2 text-sm">
             @if (currentFeedback(); as f) {
               <span

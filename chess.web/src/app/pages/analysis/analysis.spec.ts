@@ -53,46 +53,46 @@ describe('Analysis', () => {
 
   const mainLine = () => {
     const sans: string[] = [];
-    let n = component.root();
+    let n = component.tree.root();
     while ((n = n.children.find((c: any) => c.mainLine))) sans.push(n.san);
     return sans;
   };
 
   it('starts at the beginning of the imported game', () => {
-    expect(component.currentPly()).toBe(0);
+    expect(component.tree.currentPly()).toBe(0);
     expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
   });
 
   it('adds a variation instead of overwriting the game', () => {
-    component.stepForward(); // 1. e4
+    component.tree.stepForward(); // 1. e4
     component.playEngineMove('c7c5'); // 1... c5 instead of e5
 
     expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
-    expect(component.current().san).toBe('c5');
-    expect(component.inVariation()).toBe(true);
+    expect(component.tree.current().san).toBe('c5');
+    expect(component.tree.inVariation()).toBe(true);
 
-    const variation = component.moveRows().find((r: any) => r.kind === 'variation');
+    const variation = component.tree.moveRows().find((r: any) => r.kind === 'variation');
     expect(variation.tokens.map((t: any) => t.text)).toEqual(['1… c5']);
 
     // Going back and forward again follows the game, not the variation.
-    component.stepBack();
-    component.stepForward();
-    expect(component.current().san).toBe('e5');
+    component.tree.stepBack();
+    component.tree.stepForward();
+    expect(component.tree.current().san).toBe('e5');
   });
 
   it('steps into an existing move rather than duplicating it', () => {
     component.playEngineMove('e2e4');
-    expect(component.current().san).toBe('e4');
-    expect(component.root().children.length).toBe(1);
+    expect(component.tree.current().san).toBe('e4');
+    expect(component.tree.root().children.length).toBe(1);
   });
 
   it('treats moves played past the end of the game as a variation', () => {
-    component.goToEnd();
+    component.tree.goToEnd();
     component.playEngineMove('f1b5');
 
     expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
-    expect(component.inVariation()).toBe(true);
-    const rows = component.moveRows();
+    expect(component.tree.inVariation()).toBe(true);
+    const rows = component.tree.moveRows();
     expect(rows[rows.length - 1].tokens.map((t: any) => t.text)).toEqual(['3. Bb5']);
   });
 
@@ -102,22 +102,22 @@ describe('Analysis', () => {
     component.playEngineMove('e7e5');
 
     expect(mainLine()).toEqual([]);
-    expect(component.moveRows().map((r: any) => r.kind)).toEqual(['variation']);
-    expect(component.moveRows()[0].tokens.map((t: any) => t.text)).toEqual(['1. e4', 'e5']);
+    expect(component.tree.moveRows().map((r: any) => r.kind)).toEqual(['variation']);
+    expect(component.tree.moveRows()[0].tokens.map((t: any) => t.text)).toEqual(['1. e4', 'e5']);
   });
 
   it('deletes a variation but never the loaded game', () => {
-    component.stepForward();
+    component.tree.stepForward();
     component.playEngineMove('c7c5');
     component.playEngineMove('g1f3');
 
-    component.deleteVariation();
-    expect(component.current().san).toBe('e4');
-    expect(component.root().children[0].children.map((n: any) => n.san)).toEqual(['e5']);
+    component.tree.deleteVariation();
+    expect(component.tree.current().san).toBe('e4');
+    expect(component.tree.root().children[0].children.map((n: any) => n.san)).toEqual(['e5']);
 
-    component.stepForward(); // the game's 1... e5
-    expect(component.inVariation()).toBe(false);
-    component.deleteVariation();
+    component.tree.stepForward(); // the game's 1... e5
+    expect(component.tree.inVariation()).toBe(false);
+    component.tree.deleteVariation();
     expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
   });
 
@@ -132,18 +132,18 @@ describe('Analysis', () => {
       reportTwoLines();
       expect(component.arrows().length).toBe(2);
 
-      component.updateSettings({ arrowCount: 1 });
+      component.settingsStore.update({ arrowCount: 1 });
       expect(component.arrows().length).toBe(1);
       expect(component.arrows()[0].best).toBe(true);
 
-      component.updateSettings({ showArrows: false });
+      component.settingsStore.update({ showArrows: false });
       expect(component.arrows().length).toBe(0);
     });
 
     it('restarts the engine with the chosen depth and remembers it', () => {
       expect(engine.last!.options.depth).toBe(18);
 
-      component.setEngineDepth(19);
+      component.settingsStore.setEngineDepth(19);
       fixture.detectChanges();
 
       expect(engine.last!.options.depth).toBe(19);
@@ -151,10 +151,10 @@ describe('Analysis', () => {
     });
 
     it('clamps the depth to the allowed range', () => {
-      component.setEngineDepth(99);
-      expect(component.settings().engineDepth).toBe(20);
-      component.setEngineDepth(1);
-      expect(component.settings().engineDepth).toBe(8);
+      component.settingsStore.setEngineDepth(99);
+      expect(component.settingsStore.settings().engineDepth).toBe(20);
+      component.settingsStore.setEngineDepth(1);
+      expect(component.settingsStore.settings().engineDepth).toBe(8);
     });
   });
 
@@ -165,7 +165,7 @@ describe('Analysis', () => {
 
     it('evaluates every position of the game and scores the moves', async () => {
       // 1. e4 is the engine's choice in the start position.
-      engine.bestMoves.set(component.root().fen, 'e2e4');
+      engine.bestMoves.set(component.tree.root().fen, 'e2e4');
 
       component.startReview();
       expect(component.review.status()).toBe('running');
@@ -173,18 +173,18 @@ describe('Analysis', () => {
 
       expect(component.review.status()).toBe('done');
       expect(engine.evaluated.length).toBe(5); // start + 4 moves
-      const e4 = component.root().children[0];
+      const e4 = component.tree.root().children[0];
       expect(component.review.moveReviews().get(e4.id).classification).toBe('best');
       expect(component.review.accuracy().white).not.toBeNull();
       expect(component.review.accuracy().black).not.toBeNull();
       expect(component.review.graph().area).not.toBe('');
 
-      component.goTo(e4);
+      component.tree.goTo(e4);
       expect(component.currentFeedback().info.label).toBe('Best move');
     });
 
     it('flags a move that throws away the advantage', async () => {
-      const nf3 = component.root().children[0].children[0].children[0];
+      const nf3 = component.tree.root().children[0].children[0].children[0];
       // After 2. Nf3 the position is suddenly -5 for White.
       engine.evaluate = async (fen: string) => [
         { multipv: 1, depth: 18, cp: fen === nf3.fen ? -500 : 30, pv: ['a2a3'] },
@@ -198,7 +198,7 @@ describe('Analysis', () => {
       // (Black's 2... Nc6, letting the eval swing back from -5, is flagged too.)
       expect(component.review.graph().markers.map((m: any) => m.label)).toContain('2. Nf3 ??');
 
-      component.goTo(nf3);
+      component.tree.goTo(nf3);
       expect(component.currentFeedback().bestSan).toBe('a3');
     });
 
