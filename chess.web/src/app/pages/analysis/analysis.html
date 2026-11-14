@@ -145,7 +145,7 @@
           </div>
 
           <div class="min-w-0 flex-1">
-            <div class="relative aspect-square w-full overflow-hidden rounded-lg border border-[var(--mat-sys-outline-variant)] shadow-md">
+            <div class="board relative aspect-square w-full overflow-hidden rounded-lg border border-[var(--mat-sys-outline-variant)] shadow-md">
               <div class="grid h-full w-full grid-cols-8">
                 @for (row of rows(); track row[0].y) {
                   @for (square of row; track square.x) {
@@ -173,7 +173,7 @@
 
               <div class="pointer-events-none absolute inset-0">
                 @for (pv of pieceViews(); track pv.id) {
-                  <app-piece-sprite [piece]="pv.piece" [transform]="pieceTransform(pv)" />
+                  <app-piece-sprite [piece]="pv.piece" [transform]="pieceTransform(pv)" [class]="pieceGlowClass(pv)" />
                 }
               </div>
 
@@ -187,6 +187,19 @@
                   />
                 }
               </svg>
+
+              <!-- Review classification of the move that led here, on its destination square. -->
+              @if (boardFeedback(); as fb) {
+                <div
+                  class="pointer-events-none absolute z-[2] h-[12.5%] w-[12.5%]"
+                  [style.left.%]="fb.left"
+                  [style.top.%]="fb.top"
+                >
+                  <span class="board-review-badge review-badge" [class]="fb.info.colorClass" [title]="fb.info.label">
+                    {{ fb.info.symbol }}
+                  </span>
+                </div>
+              }
 
               @if (pendingPromotion()) {
                 <div class="absolute inset-0 flex items-center justify-center bg-black/40">

@@ -113,6 +113,22 @@ export class Analysis implements OnInit {
   protected readonly currentFeedback = computed<MoveFeedback | null>(() =>
     this.review.feedbackFor(this.tree.current())
   );
+  // Where the reviewed move landed, so the board can mark that piece with its classification.
+  protected readonly boardFeedback = computed(() => {
+    const feedback = this.currentFeedback();
+    const to = this.tree.current().to;
+    if (!feedback || !to) {
+      return null;
+    }
+    const flip = this.flipped();
+    return {
+      square: to,
+      info: feedback.info,
+      left: (flip ? 7 - to.x : to.x) * 12.5,
+      top: (flip ? to.y : 7 - to.y) * 12.5,
+    };
+  });
+
   protected readonly graphCursor = computed(() => this.review.graphPositionOf(this.tree.current()));
 
   protected readonly topName = computed(() => (this.flipped() ? this.whiteName() : this.blackName()));
@@ -199,6 +215,11 @@ export class Analysis implements OnInit {
     const col = flip ? 7 - pv.x : pv.x;
     const row = flip ? pv.y : 7 - pv.y;
     return `translate(${col * 100}%, ${row * 100}%)`;
+  }
+
+  protected pieceGlowClass(pv: PieceView): string {
+    const fb = this.boardFeedback();
+    return fb && fb.square.x === pv.x && fb.square.y === pv.y ? `piece-glow ${fb.info.colorClass}` : '';
   }
 
   protected onSquareClick(square: Coord): void {

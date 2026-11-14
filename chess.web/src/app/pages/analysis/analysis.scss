@@ -114,3 +114,35 @@
   border: 1.5px solid #fff;
   pointer-events: auto;
 }
+
+// ---- review feedback on the board ----
+
+// Lets the badge scale with the board (cqw = 1% of the board's width).
+.board {
+  container-type: inline-size;
+}
+
+// The reviewed piece glows in its classification colour (currentColor comes from .review-*).
+.piece-glow {
+  z-index: 1;
+  filter: drop-shadow(0 0 0.35cqw currentColor) drop-shadow(0 0 1cqw currentColor);
+}
+
+.board-review-badge {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2; // above the pieces, including the glowing one (z-index 1)
+  width: 36%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  border: 0.2cqw solid #fff;
+  box-shadow: 0 0.2cqw 0.6cqw rgba(0, 0, 0, 0.45);
+  font-size: 2.6cqw;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em; // keeps the two-character symbols (?!, ??) inside the circle
+}

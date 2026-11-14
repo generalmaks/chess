@@ -181,6 +181,16 @@ describe('Analysis', () => {
 
       component.tree.goTo(e4);
       expect(component.currentFeedback().info.label).toBe('Best move');
+
+      // The board marks the piece that moved to e4 (file 4, rank 3).
+      const fb = component.boardFeedback();
+      expect(fb.square).toEqual({ x: 4, y: 3 });
+      expect(fb.info.symbol).toBe('★');
+      expect(component.pieceGlowClass({ id: 0, x: 4, y: 3, piece: 'wP' })).toBe('piece-glow review-best');
+      expect(component.pieceGlowClass({ id: 0, x: 3, y: 1, piece: 'wP' })).toBe('');
+
+      component.tree.goToStart();
+      expect(component.boardFeedback()).toBeNull();
     });
 
     it('flags a move that throws away the advantage', async () => {

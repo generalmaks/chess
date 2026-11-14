@@ -17,7 +17,7 @@ import { Stockfish } from '../../core/stockfish';
 import { MoveNode, moveText, moverIsWhite } from './move-tree';
 
 // Classifications worth flagging in the move list and on the graph.
-const FLAGGED_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
+const FLAGGED_CLASSES: MoveClass[] = ['excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 export type ReviewStatus = 'idle' | 'running' | 'done';
 

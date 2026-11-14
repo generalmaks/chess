@@ -59,7 +59,7 @@ export function terminalEval(result: 'white-mated' | 'black-mated' | 'draw'): Po
   return { whiteWin: 50, label: '½-½', bestMove: null };
 }
 
-// Lichess's per-move accuracy curve: 100 for no loss, ~50 at a 15-point drop.
+// Per-move accuracy curve: 100 for no loss, ~50 at a 15-point drop.
 export function moveAccuracy(winLoss: number): number {
   const raw = 103.1668 * Math.exp(-0.04354 * winLoss) - 3.1669;
   return Math.max(0, Math.min(100, raw));
