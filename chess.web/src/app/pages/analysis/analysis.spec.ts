@@ -209,6 +209,20 @@ describe('Analysis', () => {
       expect(component.review.status()).toBe('idle');
       expect(component.review.moveReviews().size).toBe(0);
       expect(component.canReview()).toBe(false); // empty board, nothing to review
+      expect(component.showReviewPanel()).toBe(false);
+    });
+
+    it('takes over the side panel, with a switch back to the move list', async () => {
+      expect(component.showReviewPanel()).toBe(false);
+
+      component.startReview();
+      expect(component.showReviewPanel()).toBe(true);
+      await flushReview();
+
+      component.panelView.set('analysis');
+      expect(component.showReviewPanel()).toBe(false);
+      component.panelView.set('review');
+      expect(component.showReviewPanel()).toBe(true);
     });
   });
 });

@@ -225,243 +225,270 @@
         </div>
       </div>
 
-      <div class="hidden w-56 shrink-0 flex-col gap-4 sm:flex">
-        <mat-card class="!rounded-lg p-0">
-          <div class="border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
-            <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Moves</h2>
-          </div>
-          <div class="max-h-[22rem] overflow-y-auto px-3 py-2 text-sm">
-            @for (row of tree.moveRows(); track $index) {
-              @if (row.kind === 'pair') {
-                <div class="flex items-center gap-2 py-0.5">
-                  <span class="w-6 shrink-0 text-[var(--mat-sys-outline)]">{{ row.number }}.</span>
-                  @if (row.white; as white) {
-                    <button
-                      type="button"
-                      (click)="tree.goTo(white)"
-                      class="w-16 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                      [class.move-active]="tree.current() === white"
-                    >
-                      {{ white.san }}@if (review.flagFor(white); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
-                    </button>
-                  } @else {
-                    <span class="w-14 shrink-0 px-1 text-[var(--mat-sys-outline)]">&hellip;</span>
-                  }
-                  @if (row.black; as black) {
-                    <button
-                      type="button"
-                      (click)="tree.goTo(black)"
-                      class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
-                      [class.move-active]="tree.current() === black"
-                    >
-                      {{ black.san }}@if (review.flagFor(black); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
-                    </button>
-                  }
-                </div>
-              } @else {
-                <!-- A variation: an alternative to the main-line move just above it. -->
-                <div class="variation my-1 ml-2 border-l-2 border-[var(--mat-sys-outline-variant)] pl-2 text-xs leading-6 text-[var(--mat-sys-on-surface-variant)]">
-                  @for (token of row.tokens; track $index) {
-                    @if (token.kind === 'move') {
-                      <button
-                        type="button"
-                        (click)="tree.goTo(token.node)"
-                        class="rounded px-0.5 hover:bg-[var(--mat-sys-surface-container-low)]"
-                        [class.move-active]="tree.current() === token.node"
-                      >{{ token.text }}</button>
-                    } @else {
-                      <span class="text-[var(--mat-sys-outline)]">{{ token.text }}</span>
-                    }
-                  }
-                </div>
-              }
-            } @empty {
-              <p class="py-1 text-[var(--mat-sys-outline)]">Make a move on the board</p>
-            }
-          </div>
-
-          @if (tree.inVariation()) {
-            <div class="flex items-center justify-end border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
-              <button mat-button (click)="tree.deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
-                Delete variation
-              </button>
-            </div>
-          }
-
-          <div class="flex items-center justify-between border-t border-[var(--mat-sys-outline-variant)] px-3 py-2">
-            <button
-              matButton="elevated"
-              (click)="tree.stepBack()"
-              [disabled]="!tree.canStepBack()"
-              aria-label="Previous move"
-              class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
-            >
-              &lt;
-            </button>
-            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">ply {{ tree.currentPly() }}</span>
-            <button
-              matButton="elevated"
-              (click)="tree.stepForward()"
-              [disabled]="!tree.canStepForward()"
-              aria-label="Next move"
-              class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
-            >
-              &gt;
-            </button>
-          </div>
-        </mat-card>
-
-        <mat-card class="!rounded-lg p-0">
-          <div class="border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
-            <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Position</h2>
-          </div>
-          <div class="flex flex-col gap-2 px-3 py-2 text-sm">
-            <div class="flex items-center gap-1">
-              <code class="min-w-0 flex-1 break-all rounded bg-[var(--mat-sys-surface-container-low)] px-2 py-0.5 text-[10px] text-[var(--mat-sys-on-surface-variant)]">{{ tree.fen() }}</code>
-              <button mat-button (click)="copyFen()" class="!min-w-0 shrink-0 !px-2 !text-xs">
-                {{ copied() ? 'Copied!' : 'Copy' }}
-              </button>
-            </div>
-            <textarea
-              rows="3"
-              placeholder="Paste a FEN or PGN"
-              class="w-full resize-y rounded border border-[var(--mat-sys-outline-variant)] bg-transparent p-2 text-xs text-[var(--mat-sys-on-surface)]"
-              [value]="importText()"
-              (input)="importText.set($any($event.target).value)"
-            ></textarea>
-            @if (importError()) {
-              <p class="text-xs text-red-600">{{ importError() }}</p>
-            }
-            <button mat-stroked-button (click)="importPosition()" [disabled]="!importText().trim()">Load</button>
-          </div>
-        </mat-card>
-      </div>
-    </div>
-
-    @if (review.hasResult()) {
-      <mat-card class="mt-6 !rounded-lg p-0">
-        <div class="flex items-center justify-between gap-3 border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
-          <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Game review</h2>
-          @if (review.status() === 'running') {
-            <div class="flex items-center gap-2 text-xs text-[var(--mat-sys-on-surface-variant)]">
-              <span>Analysing {{ review.progress().done }} / {{ review.progress().total }} · depth {{ review.depth() }}</span>
-              <button mat-button (click)="review.cancel()" class="!min-w-0 !px-2 !text-xs">Cancel</button>
-            </div>
-          } @else {
-            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">depth {{ review.depth() }}</span>
-          }
-        </div>
-        @if (review.status() === 'running') {
-          <mat-progress-bar
-            mode="determinate"
-            [value]="(review.progress().done / review.progress().total) * 100"
-          />
+      <div class="hidden w-64 shrink-0 flex-col gap-4 sm:flex">
+        @if (review.hasResult()) {
+          <mat-button-toggle-group
+            class="panel-switch w-full"
+            [value]="panelView()"
+            (change)="panelView.set($event.value)"
+            aria-label="Side panel view"
+          >
+            <mat-button-toggle value="review" class="flex-1">
+              <mat-icon>insights</mat-icon>
+              Review
+            </mat-button-toggle>
+            <mat-button-toggle value="analysis" class="flex-1">
+              <mat-icon>list</mat-icon>
+              Analysis
+            </mat-button-toggle>
+          </mat-button-toggle-group>
         }
 
-        <div class="flex flex-col gap-4 p-3">
-          <!-- Feedback on the move that led to the tree.current position -->
-          <div class="flex min-h-10 items-center gap-3 rounded-md bg-[var(--mat-sys-surface-container-low)] px-3 py-2 text-sm">
-            @if (currentFeedback(); as f) {
-              <span
-                class="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white review-badge"
-                [class]="f.info.colorClass"
-              >
-                {{ f.info.symbol }}
-              </span>
-              <span class="min-w-0 text-[var(--mat-sys-on-surface)]">
-                <strong>{{ f.san }}</strong> {{ f.info.phrase }}
-                @if (f.bestSan) {
-                  <span class="text-[var(--mat-sys-on-surface-variant)]"> · best was <strong>{{ f.bestSan }}</strong></span>
-                }
-              </span>
-              <span class="ml-auto shrink-0 font-mono text-xs text-[var(--mat-sys-on-surface-variant)]">
-                {{ f.accuracy.toFixed(0) }}% · {{ f.evalLabel }}
-              </span>
-            } @else {
-              <span class="text-[var(--mat-sys-on-surface-variant)]">
-                Select a move of the game to see feedback on it.
-              </span>
-            }
-          </div>
-
-          <!-- Evaluation graph: click to jump to a position -->
-          <div
-            class="review-graph relative h-28 w-full cursor-pointer overflow-hidden rounded"
-            (click)="onGraphClick($event)"
-            role="img"
-            aria-label="Evaluation graph of the game"
-          >
-            <svg
-              class="absolute inset-0 h-full w-full"
-              [attr.viewBox]="'0 0 ' + review.graph().width + ' 100'"
-              preserveAspectRatio="none"
-            >
-              @if (review.graph().area) {
-                <polygon class="review-graph-white" [attr.points]="review.graph().area" />
+        @if (showReviewPanel()) {
+          <mat-card class="!rounded-lg p-0">
+            <div class="flex items-center justify-between gap-2 border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
+              <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Game review</h2>
+              @if (review.status() === 'running') {
+                <button mat-button (click)="review.cancel()" class="!min-w-0 !px-2 !text-xs">Cancel</button>
+              } @else {
+                <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">depth {{ review.depth() }}</span>
               }
-              <line
-                class="review-graph-mid"
-                x1="0"
-                [attr.x2]="review.graph().width"
-                y1="50"
-                y2="50"
-                vector-effect="non-scaling-stroke"
+            </div>
+            @if (review.status() === 'running') {
+              <mat-progress-bar
+                mode="determinate"
+                [value]="(review.progress().done / review.progress().total) * 100"
               />
-            </svg>
-            @if (graphCursor() !== null) {
-              <div class="review-graph-cursor absolute bottom-0 top-0" [style.left.%]="graphCursor()"></div>
+              <p class="px-3 pt-2 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                Analysing {{ review.progress().done }} / {{ review.progress().total }} · depth {{ review.depth() }}
+              </p>
             }
-            @for (marker of review.graph().markers; track $index) {
-              <span
-                class="review-graph-marker absolute"
-                [class]="marker.colorClass"
-                [style.left.%]="marker.left"
-                [style.top.%]="marker.top"
-                [title]="marker.label"
-              ></span>
-            }
-          </div>
 
-          <div class="grid gap-4 sm:grid-cols-[1fr_2fr]">
-            <!-- Accuracy -->
-            <div class="grid grid-cols-2 gap-2">
-              <div class="flex flex-col items-center rounded-md bg-[#f5f5f4] px-2 py-3 text-[#1c1917]">
-                <span class="max-w-full truncate text-xs">{{ whiteName() }}</span>
-                <span class="text-2xl font-bold">{{ review.accuracy().white === null ? '–' : review.accuracy().white!.toFixed(1) }}</span>
-                <span class="text-[11px] opacity-70">accuracy</span>
+            <div class="flex flex-col gap-3 p-3">
+              <!-- Accuracy -->
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex flex-col items-center rounded-md bg-[#f5f5f4] px-2 py-2 text-[#1c1917]">
+                  <span class="max-w-full truncate text-xs">{{ whiteName() }}</span>
+                  <span class="text-2xl font-bold">{{ review.accuracy().white === null ? '–' : review.accuracy().white!.toFixed(1) }}</span>
+                  <span class="text-[11px] opacity-70">accuracy</span>
+                </div>
+                <div class="flex flex-col items-center rounded-md bg-[#262421] px-2 py-2 text-[#fafaf9]">
+                  <span class="max-w-full truncate text-xs">{{ blackName() }}</span>
+                  <span class="text-2xl font-bold">{{ review.accuracy().black === null ? '–' : review.accuracy().black!.toFixed(1) }}</span>
+                  <span class="text-[11px] opacity-70">accuracy</span>
+                </div>
               </div>
-              <div class="flex flex-col items-center rounded-md bg-[#262421] px-2 py-3 text-[#fafaf9]">
-                <span class="max-w-full truncate text-xs">{{ blackName() }}</span>
-                <span class="text-2xl font-bold">{{ review.accuracy().black === null ? '–' : review.accuracy().black!.toFixed(1) }}</span>
-                <span class="text-[11px] opacity-70">accuracy</span>
+
+              <!-- Evaluation graph: click to jump to a position -->
+              <div
+                class="review-graph relative h-24 w-full cursor-pointer overflow-hidden rounded"
+                (click)="onGraphClick($event)"
+                role="img"
+                aria-label="Evaluation graph of the game"
+              >
+                <svg
+                  class="absolute inset-0 h-full w-full"
+                  [attr.viewBox]="'0 0 ' + review.graph().width + ' 100'"
+                  preserveAspectRatio="none"
+                >
+                  @if (review.graph().area) {
+                    <polygon class="review-graph-white" [attr.points]="review.graph().area" />
+                  }
+                  <line
+                    class="review-graph-mid"
+                    x1="0"
+                    [attr.x2]="review.graph().width"
+                    y1="50"
+                    y2="50"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                @if (graphCursor() !== null) {
+                  <div class="review-graph-cursor absolute bottom-0 top-0" [style.left.%]="graphCursor()"></div>
+                }
+                @for (marker of review.graph().markers; track $index) {
+                  <span
+                    class="review-graph-marker absolute"
+                    [class]="marker.colorClass"
+                    [style.left.%]="marker.left"
+                    [style.top.%]="marker.top"
+                    [title]="marker.label"
+                  ></span>
+                }
               </div>
+
+              <!-- Feedback on the move that led to the current position -->
+              <div class="flex min-h-16 flex-col justify-center gap-1 rounded-md bg-[var(--mat-sys-surface-container-low)] px-3 py-2 text-sm">
+                @if (currentFeedback(); as f) {
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white review-badge"
+                      [class]="f.info.colorClass"
+                    >
+                      {{ f.info.symbol }}
+                    </span>
+                    <span class="min-w-0 text-[var(--mat-sys-on-surface)]">
+                      <strong>{{ f.san }}</strong> {{ f.info.phrase }}
+                    </span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                    <span class="min-w-0 truncate">
+                      @if (f.bestSan) {
+                        best was <strong>{{ f.bestSan }}</strong>
+                      }
+                    </span>
+                    <span class="shrink-0 font-mono">{{ f.accuracy.toFixed(0) }}% · {{ f.evalLabel }}</span>
+                  </div>
+                } @else {
+                  <span class="text-[var(--mat-sys-on-surface-variant)]">
+                    Select a move of the game to see feedback on it.
+                  </span>
+                }
+              </div>
+
+              <!-- Classification counts -->
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-xs text-[var(--mat-sys-on-surface-variant)]">
+                    <th class="pb-1 text-left font-medium"></th>
+                    <th class="w-12 pb-1 text-center font-medium">White</th>
+                    <th class="w-12 pb-1 text-center font-medium">Black</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of review.classCounts(); track row.classification) {
+                    <tr>
+                      <td class="py-0.5 text-[var(--mat-sys-on-surface)]">
+                        <span class="inline-block w-6 text-center font-bold" [class]="row.info.colorClass">{{ row.info.symbol }}</span>
+                        {{ row.info.label }}
+                      </td>
+                      <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.white }}</td>
+                      <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.black }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
 
-            <!-- Classification counts -->
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-xs text-[var(--mat-sys-on-surface-variant)]">
-                  <th class="pb-1 text-left font-medium"></th>
-                  <th class="w-20 pb-1 text-center font-medium">White</th>
-                  <th class="w-20 pb-1 text-center font-medium">Black</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of review.classCounts(); track row.classification) {
-                  <tr>
-                    <td class="py-0.5 text-[var(--mat-sys-on-surface)]">
-                      <span class="inline-block w-6 text-center font-bold" [class]="row.info.colorClass">{{ row.info.symbol }}</span>
-                      {{ row.info.label }}
-                    </td>
-                    <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.white }}</td>
-                    <td class="text-center font-mono text-[var(--mat-sys-on-surface)]">{{ row.black }}</td>
-                  </tr>
+            <ng-container [ngTemplateOutlet]="moveNav" />
+          </mat-card>
+        } @else {
+          <mat-card class="!rounded-lg p-0">
+            <div class="border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
+              <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Moves</h2>
+            </div>
+            <div class="max-h-[22rem] overflow-y-auto px-3 py-2 text-sm">
+              @for (row of tree.moveRows(); track $index) {
+                @if (row.kind === 'pair') {
+                  <div class="flex items-center gap-2 py-0.5">
+                    <span class="w-6 shrink-0 text-[var(--mat-sys-outline)]">{{ row.number }}.</span>
+                    @if (row.white; as white) {
+                      <button
+                        type="button"
+                        (click)="tree.goTo(white)"
+                        class="w-16 shrink-0 rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                        [class.move-active]="tree.current() === white"
+                      >
+                        {{ white.san }}@if (review.flagFor(white); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
+                      </button>
+                    } @else {
+                      <span class="w-14 shrink-0 px-1 text-[var(--mat-sys-outline)]">&hellip;</span>
+                    }
+                    @if (row.black; as black) {
+                      <button
+                        type="button"
+                        (click)="tree.goTo(black)"
+                        class="rounded px-1 py-0.5 text-left text-[var(--mat-sys-on-surface)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                        [class.move-active]="tree.current() === black"
+                      >
+                        {{ black.san }}@if (review.flagFor(black); as flag) {<span class="ml-0.5 text-xs font-bold" [class]="flag.colorClass">{{ flag.symbol }}</span>}
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <!-- A variation: an alternative to the main-line move just above it. -->
+                  <div class="variation my-1 ml-2 border-l-2 border-[var(--mat-sys-outline-variant)] pl-2 text-xs leading-6 text-[var(--mat-sys-on-surface-variant)]">
+                    @for (token of row.tokens; track $index) {
+                      @if (token.kind === 'move') {
+                        <button
+                          type="button"
+                          (click)="tree.goTo(token.node)"
+                          class="rounded px-0.5 hover:bg-[var(--mat-sys-surface-container-low)]"
+                          [class.move-active]="tree.current() === token.node"
+                        >{{ token.text }}</button>
+                      } @else {
+                        <span class="text-[var(--mat-sys-outline)]">{{ token.text }}</span>
+                      }
+                    }
+                  </div>
                 }
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </mat-card>
-    }
+              } @empty {
+                <p class="py-1 text-[var(--mat-sys-outline)]">Make a move on the board</p>
+              }
+            </div>
+
+            @if (tree.inVariation()) {
+              <div class="flex items-center justify-end border-t border-[var(--mat-sys-outline-variant)] px-3 py-1">
+                <button mat-button (click)="tree.deleteVariation()" class="!min-w-0 !px-2 !text-xs" title="Delete this variation">
+                  Delete variation
+                </button>
+              </div>
+            }
+
+            <ng-container [ngTemplateOutlet]="moveNav" />
+          </mat-card>
+
+          <mat-card class="!rounded-lg p-0">
+            <div class="border-b border-[var(--mat-sys-outline-variant)] px-3 py-2">
+              <h2 class="text-sm font-semibold text-[var(--mat-sys-on-surface)]">Position</h2>
+            </div>
+            <div class="flex flex-col gap-2 px-3 py-2 text-sm">
+              <div class="flex items-center gap-1">
+                <code class="min-w-0 flex-1 break-all rounded bg-[var(--mat-sys-surface-container-low)] px-2 py-0.5 text-[10px] text-[var(--mat-sys-on-surface-variant)]">{{ tree.fen() }}</code>
+                <button mat-button (click)="copyFen()" class="!min-w-0 shrink-0 !px-2 !text-xs">
+                  {{ copied() ? 'Copied!' : 'Copy' }}
+                </button>
+              </div>
+              <textarea
+                rows="3"
+                placeholder="Paste a FEN or PGN"
+                class="w-full resize-y rounded border border-[var(--mat-sys-outline-variant)] bg-transparent p-2 text-xs text-[var(--mat-sys-on-surface)]"
+                [value]="importText()"
+                (input)="importText.set($any($event.target).value)"
+              ></textarea>
+              @if (importError()) {
+                <p class="text-xs text-red-600">{{ importError() }}</p>
+              }
+              <button mat-stroked-button (click)="importPosition()" [disabled]="!importText().trim()">Load</button>
+            </div>
+          </mat-card>
+        }
+      </div>
+    </div>
   </div>
 </div>
+
+<!-- Move navigation, shared by the review and analysis views of the side panel. -->
+<ng-template #moveNav>
+  <div class="flex items-center justify-between border-t border-[var(--mat-sys-outline-variant)] px-3 py-2">
+    <button
+      matButton="elevated"
+      (click)="tree.stepBack()"
+      [disabled]="!tree.canStepBack()"
+      aria-label="Previous move"
+      class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
+    >
+      &lt;
+    </button>
+    <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">ply {{ tree.currentPly() }}</span>
+    <button
+      matButton="elevated"
+      (click)="tree.stepForward()"
+      [disabled]="!tree.canStepForward()"
+      aria-label="Next move"
+      class="!min-w-0 !px-4 !text-xl !leading-none !font-bold"
+    >
+      &gt;
+    </button>
+  </div>
+</ng-template>

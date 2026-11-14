@@ -1,4 +1,5 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -32,6 +33,7 @@ interface EngineArrow {
 @Component({
   selector: 'app-analysis',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
     MatButtonToggleModule,
@@ -102,6 +104,10 @@ export class Analysis implements OnInit {
   });
 
   // ---- game review ----
+
+  // Which view the side panel shows once a review exists: its stats, or the move list.
+  protected readonly panelView = signal<'review' | 'analysis'>('analysis');
+  protected readonly showReviewPanel = computed(() => this.review.hasResult() && this.panelView() === 'review');
 
   protected readonly canReview = computed(() => this.tree.mainLineNodes().length > 1 && !this.review.isRunning());
   protected readonly currentFeedback = computed<MoveFeedback | null>(() =>
@@ -267,6 +273,7 @@ export class Analysis implements OnInit {
 
   protected startReview(): void {
     if (this.canReview()) {
+      this.panelView.set('review');
       void this.review.start(this.tree.mainLineNodes(), this.settings().engineDepth);
     }
   }
