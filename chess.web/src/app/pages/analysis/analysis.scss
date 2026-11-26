@@ -68,6 +68,7 @@
   --mat-button-filled-label-text-color: #ffffff;
 }
 
+.review-brilliant { color: #0d9488; }
 .review-best { color: #16a34a; }
 .review-excellent { color: #22c55e; }
 .review-good { color: #84cc16; }
@@ -76,6 +77,7 @@
 .review-blunder { color: #dc2626; }
 
 // Solid badge in the move feedback row, coloured by the classification class above.
+.review-badge.review-brilliant { background-color: #0d9488; color: #fff; }
 .review-badge.review-best { background-color: #16a34a; color: #fff; }
 .review-badge.review-excellent { background-color: #22c55e; color: #fff; }
 .review-badge.review-good { background-color: #84cc16; color: #fff; }

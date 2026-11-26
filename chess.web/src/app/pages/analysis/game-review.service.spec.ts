@@ -10,8 +10,8 @@ class FakeStockfish {
   evaluate = vi.fn(async (_fen: string, _options?: unknown) => [{ multipv: 1, depth: 12, cp: 30, pv: ['a2a3'] }]);
 }
 
-function line(uciMoves: string[]): MoveNode[] {
-  const chess = new Chess();
+function line(uciMoves: string[], startFen?: string): MoveNode[] {
+  const chess = new Chess(startFen);
   const nodes = [createRoot(chess.fen())];
   for (const uci of uciMoves) {
     const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
@@ -81,6 +81,39 @@ describe('GameReviewService', () => {
     expect(feedback.bestSan).toBe('e5');
     expect(feedback.san).toBe('1… a6');
     expect(service.feedbackFor(nodes[0])).toBeNull();
+  });
+
+  describe('brilliant moves', () => {
+    // Morphy's Opera game before 16. Qb8+!! Nxb8 17. Rd8#.
+    const opera = '4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16';
+
+    async function reviewOpera(alternativeCp: number) {
+      const nodes = line(['b3b8', 'd7b8', 'd1d8'], opera);
+      const mateLine = { multipv: 1, depth: 14, mate: 2, pv: ['b3b8', 'd7b8', 'd1d8'] };
+      engine.evaluate.mockImplementation((async (fen: string, options: { multiPv: number }) => {
+        if (fen === nodes[0].fen) {
+          const other = { multipv: 2, depth: 14, cp: alternativeCp, pv: ['b3b7'] };
+          return options.multiPv > 1 ? [mateLine, other] : [mateLine];
+        }
+        return [{ multipv: 1, depth: 14, mate: 1, pv: [fen === nodes[1].fen ? 'd7b8' : 'd1d8'] }];
+      }) as never);
+      void service.start(nodes, 14);
+      await flush();
+      return nodes;
+    }
+
+    it('flags a mating sacrifice, without calling the played move a missed one', async () => {
+      const nodes = await reviewOpera(308);
+      expect(service.status()).toBe('done');
+      expect(service.flagFor(nodes[1])?.label).toBe('Brilliant');
+      expect(service.feedbackFor(nodes[1])!.bestSan).toBeNull();
+      expect(service.classCounts()[0]).toMatchObject({ classification: 'brilliant', white: 1, black: 0 });
+    });
+
+    it('does not flag it when another move wins as well', async () => {
+      const nodes = await reviewOpera(900);
+      expect(service.feedbackFor(nodes[1])!.info.label).toBe('Best move');
+    });
   });
 
   it('stops the engine and clears results when cancelled mid-run', async () => {

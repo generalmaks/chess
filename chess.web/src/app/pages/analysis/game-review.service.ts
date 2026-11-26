@@ -8,8 +8,12 @@ import {
   MoveClassInfo,
   MoveReview,
   PositionEval,
+  canBeBrilliant,
   evalFromScore,
   gameAccuracy,
+  lineHasSacrifice,
+  materialSacrificed,
+  needsAlternative,
   reviewMove,
   terminalEval,
 } from '../../core/game-review';
@@ -17,7 +21,11 @@ import { Stockfish } from '../../core/stockfish';
 import { MoveNode, moveText, moverIsWhite } from './move-tree';
 
 // Classifications worth flagging in the move list and on the graph.
-const FLAGGED_CLASSES: MoveClass[] = ['excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+const FLAGGED_CLASSES: MoveClass[] = ['brilliant', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+
+// How many of the engine's next best moves to consider when checking that a sacrifice was the
+// only way to win.
+const ALTERNATIVE_LINES = 3;
 
 export type ReviewStatus = 'idle' | 'running' | 'done';
 
@@ -50,6 +58,11 @@ export class GameReviewService implements OnDestroy {
   private readonly positionEvals = signal<ReadonlyMap<number, PositionEval>>(new Map());
   // Bumped to abandon a running review (cancel, new game loaded, page left).
   private run = 0;
+  // What telling brilliant moves apart takes, by node id. Both are set before the node's entry
+  // in positionEvals, which is what moveReviews reacts to. Only the few moves
+  // needsAlternative() picks out have an alternative.
+  private readonly sacrifices = new Map<number, number>();
+  private readonly alternatives = new Map<number, PositionEval | null>();
 
   readonly status = this.statusSignal.asReadonly();
   readonly progress = this.progressSignal.asReadonly();
@@ -64,7 +77,17 @@ export class GameReviewService implements OnDestroy {
       const before = evals.get(node.parent!.id);
       const after = evals.get(node.id);
       if (before && after) {
-        reviews.set(node.id, reviewMove(before, after, node.uci, moverIsWhite(node)));
+        reviews.set(
+          node.id,
+          reviewMove(
+            before,
+            after,
+            node.uci,
+            moverIsWhite(node),
+            this.sacrifices.get(node.id),
+            this.alternatives.get(node.id)
+          )
+        );
       }
     }
     return reviews;
@@ -130,6 +153,8 @@ export class GameReviewService implements OnDestroy {
     const run = ++this.run;
     this.nodes.set(nodes);
     this.positionEvals.set(new Map());
+    this.sacrifices.clear();
+    this.alternatives.clear();
     this.progressSignal.set({ done: 0, total: nodes.length });
     this.depthSignal.set(depth);
     this.statusSignal.set('running');
@@ -139,6 +164,16 @@ export class GameReviewService implements OnDestroy {
       for (const node of nodes) {
         const ev = await this.evaluateNode(node, depth);
         if (run !== this.run) return;
+        const before = node.parent && this.positionEvals().get(node.parent.id);
+        if (before && canBeBrilliant(before, ev, node.uci, moverIsWhite(node))) {
+          const sacrificed = materialSacrificed(node.parent!.fen, node.uci);
+          this.sacrifices.set(node.id, sacrificed);
+          if (needsAlternative(before, moverIsWhite(node), sacrificed)) {
+            const alternative = await this.evaluateAlternative(node, depth);
+            if (run !== this.run) return;
+            this.alternatives.set(node.id, alternative);
+          }
+        }
         this.positionEvals.update((evals) => new Map(evals).set(node.id, ev));
         this.progressSignal.update((p) => ({ ...p, done: p.done + 1 }));
       }
@@ -178,7 +213,7 @@ export class GameReviewService implements OnDestroy {
       return null;
     }
     const bestSan =
-      review.classification === 'best' || !before.bestMove ? null : uciToSan(node.parent!.fen, before.bestMove);
+      before.bestMove === node.uci || !before.bestMove ? null : uciToSan(node.parent!.fen, before.bestMove);
     return {
       san: moveText(node, true),
       info: MOVE_CLASS_INFO[review.classification],
@@ -213,8 +248,19 @@ export class GameReviewService implements OnDestroy {
     return best ? evalFromScore(best, best.pv[0] ?? null) : evalFromScore({ cp: 0 }, null);
   }
 
+  // Evaluates the best move other than the one played to reach `node` that doesn't sacrifice
+  // anything itself, or null if the engine's next best lines all do.
+  private async evaluateAlternative(node: MoveNode, depth: number): Promise<PositionEval | null> {
+    const fen = node.parent!.fen;
+    const lines = await this.stockfish.evaluate(fen, { depth, multiPv: ALTERNATIVE_LINES + 1 });
+    const other = lines.find((line) => line.pv[0] !== node.uci && !lineHasSacrifice(fen, line.pv));
+    return other ? evalFromScore(other, other.pv[0] ?? null) : null;
+  }
+
   private clear(): void {
     this.run++;
+    this.sacrifices.clear();
+    this.alternatives.clear();
     this.statusSignal.set('idle');
     this.nodes.set([]);
     this.positionEvals.set(new Map());
