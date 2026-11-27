@@ -1,6 +1,6 @@
-namespace Matchmaking.Service.Matchmaking;
+namespace Chess.Orchestrator.Matchmaking;
 
-public class MatchmakingQueue(TimeProvider time)
+public class MatchmakingQueue(TimeProvider time) : IMatchmakingQueue
 {
     private const int BaseAllowedGap = 50;
     private const int AllowedGapGrowthPerSecond = 10;
@@ -10,11 +10,11 @@ public class MatchmakingQueue(TimeProvider time)
 
     private readonly Dictionary<Guid, PlayerQueueEntry> _entries = new();
 
-    public void Enqueue(PlayerQueueEntry playerQueueEntry)
+    public void Enqueue(PlayerQueueEntry entry)
     {
         lock (_lock)
         {
-            _entries[playerQueueEntry.PlayerId] = playerQueueEntry;
+            _entries[entry.PlayerId] = entry;
         }
     }
 
@@ -26,7 +26,25 @@ public class MatchmakingQueue(TimeProvider time)
         }
     }
 
-    public List<(PlayerQueueEntry A, PlayerQueueEntry B)> TakeMatches()
+    public bool Dequeue(Guid playerId, string connectionId)
+    {
+        lock (_lock)
+        {
+            return _entries.TryGetValue(playerId, out var entry)
+                   && entry.ConnectionId == connectionId
+                   && _entries.Remove(playerId);
+        }
+    }
+
+    public bool Contains(Guid playerId)
+    {
+        lock (_lock)
+        {
+            return _entries.ContainsKey(playerId);
+        }
+    }
+
+    public IReadOnlyList<(PlayerQueueEntry A, PlayerQueueEntry B)> TakeMatches()
     {
         var now = time.GetUtcNow().UtcDateTime;
         var result = new List<(PlayerQueueEntry, PlayerQueueEntry)>();
