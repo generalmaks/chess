@@ -3,15 +3,48 @@ using System.Security.Claims;
 using Chess.Model.Chess.Board;
 using Chess.Model.Chess.Game;
 using Chess.Model.Chess.Pieces.Chess;
+using Chess.Model.Player;
 using Chess.Orchestrator.Game;
+using Chess.Orchestrator.Matchmaking;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Chess.Api.Game;
 
 [Authorize]
-public class ChessHub(IGameOrchestrator orchestrator) : Hub
+public class ChessHub(
+    IGameOrchestrator orchestrator,
+    IPlayerOrchestrator playerOrchestrator,
+    IMatchmakingQueue matchmakingQueue,
+    TimeProvider timeProvider) : Hub
 {
+    // Puts the caller in the matchmaking queue. MatchmakingService sends "MatchFound" with the
+    // game id once an opponent is found; the client then calls JoinGame with it.
+    public async Task JoinQueue(int initialMinutes, int incrementSeconds)
+    {
+        TimeControl timeControl;
+        try
+        {
+            timeControl = TimeControl.Create(TimeSpan.FromMinutes(initialMinutes), TimeSpan.FromSeconds(incrementSeconds));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+
+        var playerId = GetPlayerId();
+        var player = await GuardedAsync(() => playerOrchestrator.GetPlayerAsync(playerId));
+
+        matchmakingQueue.Enqueue(new PlayerQueueEntry(
+            playerId, Context.ConnectionId, player.EloRating, timeControl, timeProvider.GetUtcNow().UtcDateTime));
+    }
+
+    public Task LeaveQueue()
+    {
+        matchmakingQueue.Dequeue(GetPlayerId(), Context.ConnectionId);
+        return Task.CompletedTask;
+    }
+
     public async Task<JoinGameResponse> JoinGame(string gameId)
     {
         var (game, team) = await GuardedAsync(() => orchestrator.JoinAsync(Context.ConnectionId, gameId, GetPlayerId()));
@@ -72,6 +105,8 @@ public class ChessHub(IGameOrchestrator orchestrator) : Hub
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        matchmakingQueue.Dequeue(GetPlayerId(), Context.ConnectionId);
+
         var game = await orchestrator.HandleDisconnectAsync(Context.ConnectionId);
         if (game is not null)
         {
