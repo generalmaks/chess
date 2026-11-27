@@ -17,6 +17,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chess.Orchestrator.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chess.Api.Tests", "Chess.Api.Tests\Chess.Api.Tests.csproj", "{C20DC4BF-08E7-469A-9481-DF43CCF2AE2D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Matchmaking.Service", "Matchmaking.Service\Matchmaking.Service.csproj", "{2DC3E46C-DE28-4122-9266-79EC19E756DF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Matchmaking.Service.Tests", "Matchmaking.Service.Tests\Matchmaking.Service.Tests.csproj", "{3BCE819B-21E7-4AC9-8A51-C7628AD781FF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,5 +59,13 @@ Global
 		{C20DC4BF-08E7-469A-9481-DF43CCF2AE2D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C20DC4BF-08E7-469A-9481-DF43CCF2AE2D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C20DC4BF-08E7-469A-9481-DF43CCF2AE2D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2DC3E46C-DE28-4122-9266-79EC19E756DF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2DC3E46C-DE28-4122-9266-79EC19E756DF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2DC3E46C-DE28-4122-9266-79EC19E756DF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2DC3E46C-DE28-4122-9266-79EC19E756DF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3BCE819B-21E7-4AC9-8A51-C7628AD781FF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3BCE819B-21E7-4AC9-8A51-C7628AD781FF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3BCE819B-21E7-4AC9-8A51-C7628AD781FF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3BCE819B-21E7-4AC9-8A51-C7628AD781FF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

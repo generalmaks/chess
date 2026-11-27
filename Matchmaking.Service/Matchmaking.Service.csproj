@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <UserSecretsId>dotnet-Matchmaking.Service-23a56b3d-c5a6-49f9-8ff3-167ed9c25e79</UserSecretsId>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.20"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Chess.Api\Chess.Api.csproj" />
+    </ItemGroup>
+</Project>
