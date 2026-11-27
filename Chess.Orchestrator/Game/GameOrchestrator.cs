@@ -29,6 +29,27 @@ public class GameOrchestrator(
         return room.ToGame();
     }
 
+    public async Task<Model.Chess.Game.Game> CreateMatchedGameAsync(Guid playerAId, Guid playerBId, TimeControl timeControl, CancellationToken ct = default)
+    {
+        var (whiteId, blackId) = Random.Shared.Next(2) == 0 ? (playerAId, playerBId) : (playerBId, playerAId);
+        var room = store.CreateMatchedGame(whiteId, blackId, timeControl, _timeProvider);
+
+        await repository.AddGameAsync(new NewGame
+        {
+            Id = Guid.Parse(room.Id),
+            CreatedAtUtc = DateTime.UtcNow,
+            WhitePlayerId = whiteId,
+            BlackPlayerId = blackId,
+        }, ct);
+        await RecordStartingRatingsAsync(Guid.Parse(room.Id), whiteId, blackId, ct);
+
+        // Both seats are taken up front, so JoinAsync never sees a seat being claimed and
+        // would never start the clock. Start it now; white loses the few seconds it takes to connect.
+        room.Session.StartClock();
+
+        return room.ToGame();
+    }
+
     public const int MaxPageSize = 50;
     public const int DefaultPageSize = 20;
 
@@ -267,7 +288,7 @@ public class GameOrchestrator(
 
         int? newWhiteRating = null;
         int? newBlackRating = null;
-        if (room.WhitePlayerId is { } whitePlayerId && room.BlackPlayerId is { } blackPlayerId)
+        if (room is { WhitePlayerId: { } whitePlayerId, BlackPlayerId: { } blackPlayerId })
             (newWhiteRating, newBlackRating) = await UpdateRatingsAsync(whitePlayerId, blackPlayerId, result, ct);
 
         await repository.EndGameAsync(Guid.Parse(room.Id), result, DateTime.UtcNow, newWhiteRating, newBlackRating, ct);

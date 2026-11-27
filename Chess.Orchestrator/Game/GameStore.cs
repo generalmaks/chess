@@ -20,6 +20,16 @@ public class GameStore
         return room;
     }
 
+    public GameRoom CreateMatchedGame(Guid whitePlayerId, Guid blackPlayerId, TimeControl timeControl, TimeProvider? timeProvider = null)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var room = new GameRoom(id, timeControl, timeProvider);
+        room.SeatCreator(whitePlayerId, Team.White);
+        room.SeatCreator(blackPlayerId, Team.Black);
+        _games[id] = room;
+        return room;
+    }
+
     public GameRoom? GetGame(string gameId) => _games.GetValueOrDefault(gameId);
 
     public IEnumerable<GameRoom> ActiveTimedGames =>
