@@ -25,6 +25,11 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
+    path: 'analysis',
+    loadComponent: () => import('./pages/analysis/analysis').then((m) => m.Analysis),
+    canActivate: [authGuard]
+  },
+  {
     path: '**',
     redirectTo: ''
   }

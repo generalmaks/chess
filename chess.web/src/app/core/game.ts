@@ -72,6 +72,8 @@ export class Game {
   private readonly searchTimeControlSignal = signal<TimeControl | null>(null);
   // Resolves the promise findMatch returned: with the game id, or null if the search ended without a match.
   private resolveMatch: ((gameId: string | null) => void) | null = null;
+  // The raw moves behind moveHistory (squares + promotion), e.g. for exporting to the analysis board.
+  private readonly movesSignal = signal<MoveHistoryEntryDto[]>([]);
 
   readonly reviewMode = this.reviewModeSignal.asReadonly();
   readonly whiteName = this.whiteNameSignal.asReadonly();
@@ -83,6 +85,7 @@ export class Game {
   readonly result = this.resultSignal.asReadonly();
   readonly moveHistory = this.moveHistorySignal.asReadonly();
   readonly positions = this.positionsSignal.asReadonly();
+  readonly moves = this.movesSignal.asReadonly();
   readonly error = this.errorSignal.asReadonly();
   readonly opponentJoined = this.opponentJoinedSignal.asReadonly();
   readonly drawOfferedByOpponent = this.drawOfferedByOpponentSignal.asReadonly();
@@ -200,6 +203,7 @@ export class Game {
     this.boardSignal.set(positions[positions.length - 1]);
     this.positionsSignal.set(positions);
     this.moveHistorySignal.set(sans);
+    this.movesSignal.set(review.moves);
   }
 
   async makeMove(fromX: number, fromY: number, toX: number, toY: number, promotion?: string): Promise<void> {
@@ -278,6 +282,7 @@ export class Game {
     this.blackTimeRemainingBaseSignal.set(null);
     this.moveHistorySignal.set([]);
     this.positionsSignal.set([]);
+    this.movesSignal.set([]);
   }
 
   private async ensureConnected(): Promise<void> {
@@ -343,6 +348,7 @@ export class Game {
       // A move landed (resign/draw/timeout leave the board untouched).
       this.moveHistorySignal.update((moves) => [...moves, state.lastMove!.san]);
       this.positionsSignal.update((positions) => [...positions, state.board]);
+      this.movesSignal.update((moves) => [...moves, state.lastMove!]);
     }
 
     if (state.whiteTimeRemainingSeconds !== null && this.tickTimer === null) {
@@ -356,6 +362,7 @@ export class Game {
     const { positions, sans } = reconstructGame(moves);
     this.positionsSignal.set(positions);
     this.moveHistorySignal.set(sans);
+    this.movesSignal.set(moves);
   }
 
   private nameForTeam(team: Team | null): string | null {
