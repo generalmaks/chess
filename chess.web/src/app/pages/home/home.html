@@ -17,22 +17,55 @@
 
       <mat-card-content class="pt-4">
         <section class="mb-8">
-          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Start a new game</h2>
+          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Time control</h2>
 
           <mat-button-toggle-group
-            class="mb-4 w-full"
+            class="mb-6 w-full"
             [value]="selectedTimeControlIndex()"
             (change)="selectedTimeControlIndex.set($event.value)"
+            [disabled]="searching()"
           >
             @for (option of timeControlOptions; track option.label; let i = $index) {
               <mat-button-toggle [value]="i" class="flex-1">{{ option.label }}</mat-button-toggle>
             }
           </mat-button-toggle-group>
 
+          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Play online</h2>
+
+          @if (searching()) {
+            <div class="flex items-center gap-3 rounded-md border border-[var(--mat-sys-outline-variant)] p-3" role="status">
+              <mat-spinner diameter="20" />
+              <span class="flex-1 text-sm text-[var(--mat-sys-on-surface)]">
+                Looking for an opponent near {{ auth.eloRating() }}…
+                <span class="text-[var(--mat-sys-on-surface-variant)]">{{ formatElapsed(searchElapsedSeconds()) }}</span>
+              </span>
+              <button mat-stroked-button (click)="cancelSearch()">Cancel</button>
+            </div>
+          } @else {
+            <button
+              mat-flat-button
+              color="primary"
+              class="w-full"
+              (click)="findOpponent()"
+              [disabled]="!selectedTimeControl() || isCreating()"
+            >
+              Find opponent
+            </button>
+            @if (!selectedTimeControl()) {
+              <p class="mt-2 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                Pick a time control to play a rated game against someone near your rating.
+              </p>
+            }
+          }
+        </section>
+
+        <section class="mb-8">
+          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Create a game to share</h2>
+
           <div class="grid grid-cols-3 gap-2">
-            <button mat-stroked-button (click)="createGame('white')" [disabled]="isCreating()">White</button>
-            <button mat-stroked-button (click)="createGame()" [disabled]="isCreating()">Random</button>
-            <button mat-stroked-button (click)="createGame('black')" [disabled]="isCreating()">Black</button>
+            <button mat-stroked-button (click)="createGame('white')" [disabled]="isCreating() || searching()">White</button>
+            <button mat-stroked-button (click)="createGame()" [disabled]="isCreating() || searching()">Random</button>
+            <button mat-stroked-button (click)="createGame('black')" [disabled]="isCreating() || searching()">Black</button>
           </div>
         </section>
 

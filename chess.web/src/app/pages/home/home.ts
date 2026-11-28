@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -42,10 +42,14 @@ const HISTORY_PAGE_SIZE = 10;
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
-export class Home {
+export class Home implements OnDestroy {
   protected readonly auth = inject(Auth);
   private readonly game = inject(Game);
   private readonly router = inject(Router);
+
+  protected readonly searching = this.game.searching;
+  protected readonly searchElapsedSeconds = signal(0);
+  private searchTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly isCreating = signal(false);
   protected readonly joinGameId = signal('');
@@ -53,6 +57,9 @@ export class Home {
 
   protected readonly timeControlOptions = TIME_CONTROL_OPTIONS;
   protected readonly selectedTimeControlIndex = signal(0);
+  protected readonly selectedTimeControl = computed(
+    () => this.timeControlOptions[this.selectedTimeControlIndex()].value,
+  );
 
   protected readonly history = signal<GameHistoryEntry[]>([]);
   protected readonly historyPage = signal(1);
@@ -64,13 +71,66 @@ export class Home {
     this.loadHistory(1);
   }
 
+  ngOnDestroy(): void {
+    this.stopSearchTimer();
+    this.game.cancelSearch();
+  }
+
+  protected async findOpponent(): Promise<void> {
+    const timeControl = this.selectedTimeControl();
+    if (!timeControl || this.searching()) {
+      return;
+    }
+
+    this.errorMessage.set(null);
+    this.startSearchTimer();
+
+    try {
+      const gameId = await this.game.findMatch(timeControl);
+      if (gameId) {
+        await this.router.navigate(['/game', gameId]);
+      }
+    } catch {
+      this.errorMessage.set('Could not join the queue. Try again in a moment.');
+    } finally {
+      this.stopSearchTimer();
+    }
+  }
+
+  protected cancelSearch(): void {
+    this.game.cancelSearch();
+  }
+
+  protected formatElapsed(totalSeconds: number): string {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  }
+
+  private startSearchTimer(): void {
+    this.stopSearchTimer();
+    const startedAt = Date.now();
+    this.searchElapsedSeconds.set(0);
+    this.searchTimer = setInterval(
+      () => this.searchElapsedSeconds.set(Math.floor((Date.now() - startedAt) / 1000)),
+      1000,
+    );
+  }
+
+  private stopSearchTimer(): void {
+    if (this.searchTimer !== null) {
+      clearInterval(this.searchTimer);
+      this.searchTimer = null;
+    }
+  }
+
   protected logout(): void {
     this.auth.logout();
     this.router.navigateByUrl('/login');
   }
 
   protected async createGame(color?: 'white' | 'black'): Promise<void> {
-    if (this.isCreating()) {
+    if (this.isCreating() || this.searching()) {
       return;
     }
 

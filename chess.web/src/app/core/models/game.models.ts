@@ -40,6 +40,10 @@ export interface GameHistoryEntry {
   moveCount: number;
 }
 
+export interface MatchFoundDto {
+  gameId: string;
+}
+
 export interface TimeControl {
   initialMinutes: number;
   incrementSeconds: number;
