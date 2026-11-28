@@ -26,9 +26,21 @@ public class GamesController(IGameOrchestrator orchestrator) : ControllerBase
     }
 
     [HttpGet("history")]
-    public async Task<ActionResult<PagedResultDto<GameHistoryEntryDto>>> History(int? page, int? pageSize, CancellationToken ct)
+    public async Task<ActionResult<PagedResultDto<GameHistoryEntryDto>>> History(
+        int? page, int? pageSize, [FromQuery] GameHistoryQuery query, CancellationToken ct)
     {
-        var result = await orchestrator.GetPlayerGamesAsync(PlayerId, page ?? 1, pageSize ?? 20, ct);
+        var filter = new GameHistoryFilter
+        {
+            Speed = query.Speed,
+            Color = query.Color,
+            Outcome = query.Outcome,
+            MinOpponentElo = query.MinElo,
+            MaxOpponentElo = query.MaxElo,
+            Opponent = query.Opponent,
+            Sort = query.Sort ?? GameHistorySort.Newest,
+        };
+
+        var result = await orchestrator.GetPlayerGamesAsync(PlayerId, filter, page ?? 1, pageSize ?? 20, ct);
         return Ok(GameStateMapper.ToHistoryDto(result, PlayerId));
     }
 

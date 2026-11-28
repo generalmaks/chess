@@ -43,6 +43,12 @@ namespace Chess.Dal.Migrations
                     b.Property<DateTime?>("EndedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("IncrementSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("InitialSeconds")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Result")
                         .IsRequired()
                         .HasMaxLength(32)

@@ -24,6 +24,8 @@ public class GameOrchestrator(
             CreatedAtUtc = DateTime.UtcNow,
             WhitePlayerId = room.WhitePlayerId,
             BlackPlayerId = room.BlackPlayerId,
+            InitialSeconds = (int?)timeControl?.InitialTime.TotalSeconds,
+            IncrementSeconds = (int?)timeControl?.Increment.TotalSeconds,
         }, ct);
 
         return room.ToGame();
@@ -40,6 +42,8 @@ public class GameOrchestrator(
             CreatedAtUtc = DateTime.UtcNow,
             WhitePlayerId = whiteId,
             BlackPlayerId = blackId,
+            InitialSeconds = (int)timeControl.InitialTime.TotalSeconds,
+            IncrementSeconds = (int)timeControl.Increment.TotalSeconds,
         }, ct);
         await RecordStartingRatingsAsync(Guid.Parse(room.Id), whiteId, blackId, ct);
 
@@ -53,11 +57,30 @@ public class GameOrchestrator(
     public const int MaxPageSize = 50;
     public const int DefaultPageSize = 20;
 
-    public Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, int page, int pageSize, CancellationToken ct = default)
+    public Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(
+        Guid playerId, GameHistoryFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(1, page);
         pageSize = pageSize <= 0 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
-        return repository.GetPlayerGamesAsync(playerId, page, pageSize, ct);
+        return repository.GetPlayerGamesAsync(playerId, Normalize(filter), page, pageSize, ct);
+    }
+
+    public const int MaxOpponentSearchLength = 32;
+
+    // Swaps an inverted rating range and trims the opponent search to a username's length.
+    private static GameHistoryFilter Normalize(GameHistoryFilter filter)
+    {
+        var (min, max) = (filter.MinOpponentElo, filter.MaxOpponentElo);
+        if (min > max)
+            (min, max) = (max, min);
+
+        var opponent = filter.Opponent?.Trim();
+        if (string.IsNullOrEmpty(opponent))
+            opponent = null;
+        else if (opponent.Length > MaxOpponentSearchLength)
+            opponent = opponent[..MaxOpponentSearchLength];
+
+        return filter with { MinOpponentElo = min, MaxOpponentElo = max, Opponent = opponent };
     }
 
     public async Task<GameReview> GetGameReviewAsync(Guid gameId, CancellationToken ct = default) =>

@@ -78,7 +78,7 @@ public class GamesEndpointTests(ChessApiFactory factory) : IClassFixture<ChessAp
         var opponentId = Guid.NewGuid();
         var gameId = Guid.NewGuid();
         orchestrator
-            .Setup(o => o.GetPlayerGamesAsync(playerId, 2, 5, It.IsAny<CancellationToken>()))
+            .Setup(o => o.GetPlayerGamesAsync(playerId, GameHistoryFilter.None, 2, 5, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PagedResult<GameHistoryEntry>
             {
                 Page = 2,
@@ -98,7 +98,10 @@ public class GamesEndpointTests(ChessApiFactory factory) : IClassFixture<ChessAp
                         BlackPlayerName = "me",
                         BlackEloBefore = 1200,
                         BlackEloAfter = 1215,
+                        WhiteEloBefore = 1310,
                         MoveCount = 42,
+                        InitialSeconds = 180,
+                        IncrementSeconds = 2,
                     },
                 ],
             });
@@ -119,6 +122,50 @@ public class GamesEndpointTests(ChessApiFactory factory) : IClassFixture<ChessAp
         Assert.Equal(1200, entry.PlayerEloBefore);
         Assert.Equal(1215, entry.PlayerEloAfter);
         Assert.Equal(42, entry.MoveCount);
+        Assert.Equal(1310, entry.OpponentEloBefore);
+        Assert.Equal(180, entry.InitialSeconds);
+        Assert.Equal(2, entry.IncrementSeconds);
+        Assert.Equal("Blitz", entry.Speed);
+    }
+
+    [Fact]
+    public async Task GameHistory_MapsQueryStringToFilter()
+    {
+        var (client, playerId, orchestrator) = await AuthenticatedClientAsync();
+        GameHistoryFilter? received = null;
+        orchestrator
+            .Setup(o => o.GetPlayerGamesAsync(playerId, It.IsAny<GameHistoryFilter>(), 1, 10, It.IsAny<CancellationToken>()))
+            .Callback<Guid, GameHistoryFilter, int, int, CancellationToken>((_, filter, _, _, _) => received = filter)
+            .ReturnsAsync(new PagedResult<GameHistoryEntry> { Page = 1, PageSize = 10, TotalCount = 0, Items = [] });
+
+        var response = await client.GetAsync(
+            "/games/history?page=1&pageSize=10&speed=blitz&color=Black&outcome=loss&minElo=1100&maxElo=1500&opponent=bob&sort=opponentEloHighest");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new GameHistoryFilter
+        {
+            Speed = GameSpeed.Blitz,
+            Color = Team.Black,
+            Outcome = GameOutcome.Loss,
+            MinOpponentElo = 1100,
+            MaxOpponentElo = 1500,
+            Opponent = "bob",
+            Sort = GameHistorySort.OpponentEloHighest,
+        }, received);
+    }
+
+    [Theory]
+    [InlineData("speed=superfast")]
+    [InlineData("color=purple")]
+    [InlineData("sort=random")]
+    [InlineData("minElo=abc")]
+    public async Task GameHistory_InvalidFilter_ReturnsBadRequest(string query)
+    {
+        var (client, _, _) = await AuthenticatedClientAsync();
+
+        var response = await client.GetAsync($"/games/history?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

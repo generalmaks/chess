@@ -9,6 +9,7 @@ import { Board, BoardMove, applyBoardMove } from './algebraic-notation';
 import {
   CreateGameResponse,
   GameHistoryEntry,
+  GameHistoryFilter,
   GameResult,
   GameReviewDto,
   GameStateDto,
@@ -114,8 +115,13 @@ export class Game {
     return firstValueFrom(this.http.post<CreateGameResponse>(`${API_BASE_URL}/games${query}`, {}));
   }
 
-  getHistory(page: number, pageSize = 10): Promise<PagedResult<GameHistoryEntry>> {
+  getHistory(page: number, pageSize = 10, filter: GameHistoryFilter = {}): Promise<PagedResult<GameHistoryEntry>> {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    for (const [key, value] of Object.entries(filter)) {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, String(value));
+      }
+    }
     return firstValueFrom(
       this.http.get<PagedResult<GameHistoryEntry>>(`${API_BASE_URL}/games/history?${query.toString()}`)
     );

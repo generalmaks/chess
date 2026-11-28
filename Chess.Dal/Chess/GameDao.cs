@@ -21,5 +21,9 @@ public class GameDao
     public int? WhiteEloAfter { get; set; }
     public int? BlackEloAfter { get; set; }
 
+    // Null for untimed games, and for games saved before time controls were recorded.
+    public int? InitialSeconds { get; set; }
+    public int? IncrementSeconds { get; set; }
+
     public List<MoveDao> Moves { get; set; } = [];
 }

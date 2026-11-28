@@ -23,8 +23,8 @@ public class MockGameRepository
         Mock.Setup(r => r.GetGameForReviewAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => ReviewGame);
 
-        Mock.Setup(r => r.GetPlayerGamesAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid _, int page, int pageSize, CancellationToken _) => new PagedResult<GameHistoryEntry>
+        Mock.Setup(r => r.GetPlayerGamesAsync(It.IsAny<Guid>(), It.IsAny<GameHistoryFilter>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, GameHistoryFilter _, int page, int pageSize, CancellationToken _) => new PagedResult<GameHistoryEntry>
             {
                 Items = HistoryEntries.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
                 Page = page,
@@ -37,6 +37,8 @@ public class MockGameRepository
             {
                 Id = game.Id,
                 CreatedAtUtc = game.CreatedAtUtc,
+                InitialSeconds = game.InitialSeconds,
+                IncrementSeconds = game.IncrementSeconds,
                 WhitePlayerId = game.WhitePlayerId,
                 BlackPlayerId = game.BlackPlayerId,
             }))

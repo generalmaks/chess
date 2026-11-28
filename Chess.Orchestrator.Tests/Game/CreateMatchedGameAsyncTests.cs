@@ -79,4 +79,16 @@ public class CreateMatchedGameAsyncTests : GameOrchestratorTestBase
         Assert.Equal(Team.Black, blackTeam);
         await Assert.ThrowsAsync<GameFullException>(() => orchestrator.JoinAsync("stranger-conn", game.Id, Guid.NewGuid()));
     }
+
+    [Fact]
+    public async Task CreateMatchedGameAsync_PersistsTimeControl()
+    {
+        var (orchestrator, repo, _) = CreateOrchestratorWithPlayers(whiteRating: 1300, blackRating: 1250);
+
+        await orchestrator.CreateMatchedGameAsync(WhitePlayerId, BlackPlayerId, Blitz);
+
+        var added = Assert.Single(repo.AddedGames);
+        Assert.Equal(180, added.InitialSeconds);
+        Assert.Equal(2, added.IncrementSeconds);
+    }
 }

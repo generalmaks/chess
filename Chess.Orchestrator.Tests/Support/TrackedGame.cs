@@ -8,6 +8,8 @@ public class TrackedGame
 {
     public required Guid Id { get; init; }
     public DateTime CreatedAtUtc { get; init; }
+    public int? InitialSeconds { get; init; }
+    public int? IncrementSeconds { get; init; }
     public Guid? WhitePlayerId { get; set; }
     public Guid? BlackPlayerId { get; set; }
     public GameResult Result { get; set; } = GameResult.Ongoing;

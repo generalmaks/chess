@@ -1,3 +1,6 @@
+using Chess.Model.Chess.Game;
+using Chess.Model.Chess.Pieces.Chess;
+
 namespace Chess.Api.Game;
 
 public record CreateGameResponse(string GameId, string Team);
@@ -28,7 +31,24 @@ public record GameHistoryEntryDto(
     string? OpponentName,
     int? PlayerEloBefore,
     int? PlayerEloAfter,
-    int MoveCount);
+    int MoveCount,
+    int? OpponentEloBefore,
+    // Null for untimed games.
+    int? InitialSeconds,
+    int? IncrementSeconds,
+    string Speed);
+
+// Query string of GET /games/history. Enum values bind case-insensitively; an unknown one is a 400.
+public record GameHistoryQuery
+{
+    public GameSpeed? Speed { get; init; }
+    public Team? Color { get; init; }
+    public GameOutcome? Outcome { get; init; }
+    public int? MinElo { get; init; }
+    public int? MaxElo { get; init; }
+    public string? Opponent { get; init; }
+    public GameHistorySort? Sort { get; init; }
+}
 
 public record GameReviewDto(
     string GameId,

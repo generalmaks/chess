@@ -38,6 +38,32 @@ export interface GameHistoryEntry {
   playerEloBefore: number | null;
   playerEloAfter: number | null;
   moveCount: number;
+  opponentEloBefore: number | null;
+  // Null for untimed games (and games saved before time controls were recorded).
+  initialSeconds: number | null;
+  incrementSeconds: number | null;
+  speed: GameSpeed;
+}
+
+export type GameSpeed = 'Bullet' | 'Blitz' | 'Rapid' | 'Classical' | 'Untimed';
+
+export type GameHistorySort =
+  | 'Newest'
+  | 'Oldest'
+  | 'OpponentEloHighest'
+  | 'OpponentEloLowest'
+  | 'MostMoves'
+  | 'FewestMoves';
+
+// Server-side filters for GET /games/history; unset fields mean "any".
+export interface GameHistoryFilter {
+  speed?: GameSpeed;
+  color?: Team;
+  outcome?: Exclude<GameOutcome, 'Ongoing' | 'Unknown'>;
+  minElo?: number;
+  maxElo?: number;
+  opponent?: string;
+  sort?: GameHistorySort;
 }
 
 export interface MatchFoundDto {

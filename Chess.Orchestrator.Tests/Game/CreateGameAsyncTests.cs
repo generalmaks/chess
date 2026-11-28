@@ -60,4 +60,28 @@ public class CreateGameAsyncTests : GameOrchestratorTestBase
         Assert.True(sawWhite);
         Assert.True(sawBlack);
     }
+
+    [Fact]
+    public async Task CreateGameAsync_Timed_PersistsTimeControl()
+    {
+        var (orchestrator, repo) = CreateOrchestrator();
+
+        await orchestrator.CreateGameAsync(WhitePlayerId, Team.White, TimeControl.Create(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(3)));
+
+        var added = Assert.Single(repo.AddedGames);
+        Assert.Equal(300, added.InitialSeconds);
+        Assert.Equal(3, added.IncrementSeconds);
+    }
+
+    [Fact]
+    public async Task CreateGameAsync_Untimed_PersistsNoTimeControl()
+    {
+        var (orchestrator, repo) = CreateOrchestrator();
+
+        await orchestrator.CreateGameAsync(WhitePlayerId, Team.White);
+
+        var added = Assert.Single(repo.AddedGames);
+        Assert.Null(added.InitialSeconds);
+        Assert.Null(added.IncrementSeconds);
+    }
 }

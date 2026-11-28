@@ -1,28 +1,142 @@
 <div class="min-h-full px-4 py-8">
-  <mat-card class="mx-auto max-w-2xl p-4">
+  <mat-card class="mx-auto max-w-3xl p-4">
     <mat-card-header>
       <mat-card-title class="w-full text-center text-2xl">Game history</mat-card-title>
     </mat-card-header>
 
-    <mat-card-content class="pt-4">
-      @if (historyLoading()) {
+    <!-- Filters -->
+    <section aria-label="Filter games" class="history-filters mt-4 border-b border-[var(--mat-sys-outline-variant)] pb-3">
+      <div class="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Time control</mat-label>
+          <mat-select [value]="filter().speed" (valueChange)="setFilter('speed', $event)">
+            @for (option of speedOptions; track option.label) {
+              <mat-option [value]="option.value">
+                @if (option.value) {
+                  <mat-icon class="!mr-2 align-middle">{{ speedIcons[option.value] }}</mat-icon>
+                }
+                {{ option.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Color</mat-label>
+          <mat-select [value]="filter().color" (valueChange)="setFilter('color', $event)">
+            @for (option of colorOptions; track option.label) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Result</mat-label>
+          <mat-select [value]="filter().outcome" (valueChange)="setFilter('outcome', $event)">
+            @for (option of outcomeOptions; track option.label) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Sort by</mat-label>
+          <mat-select [value]="filter().sort ?? 'Newest'" (valueChange)="setFilter('sort', $event)">
+            @for (option of sortOptions; track option.label) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-span-2">
+          <mat-label>Opponent</mat-label>
+          <mat-icon matPrefix class="!ml-2 !mr-1">search</mat-icon>
+          <input
+            matInput
+            type="search"
+            autocomplete="off"
+            maxlength="32"
+            [ngModel]="opponentInput()"
+            (ngModelChange)="opponentInput.set($event); onTextFilterInput()"
+            (keydown.enter)="commitTextFilters()"
+            (blur)="commitTextFilters()"
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Opponent Elo from</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            step="50"
+            inputmode="numeric"
+            [ngModel]="minEloInput()"
+            (ngModelChange)="minEloInput.set($event); onTextFilterInput()"
+            (keydown.enter)="commitTextFilters()"
+            (blur)="commitTextFilters()"
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>to</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            step="50"
+            inputmode="numeric"
+            [ngModel]="maxEloInput()"
+            (ngModelChange)="maxEloInput.set($event); onTextFilterInput()"
+            (keydown.enter)="commitTextFilters()"
+            (blur)="commitTextFilters()"
+          />
+        </mat-form-field>
+      </div>
+
+      <div class="mt-2 flex min-h-9 items-center justify-between gap-2">
+        <span class="text-xs text-[var(--mat-sys-on-surface-variant)]" aria-live="polite">
+          @if (!historyError()) {
+            {{ historyTotalCount() }} {{ historyTotalCount() === 1 ? 'game' : 'games' }}
+          }
+        </span>
+        @if (hasActiveFilters()) {
+          <button mat-button type="button" (click)="clearFilters()">
+            <mat-icon>filter_alt_off</mat-icon>
+            Clear filters
+          </button>
+        }
+      </div>
+    </section>
+
+    <mat-card-content class="relative pt-2">
+      @if (historyError()) {
+        <p class="py-4 text-center text-sm text-red-600">Could not load your games.</p>
+      } @else if (historyLoading() && history().length === 0) {
         <div class="flex justify-center py-6">
           <mat-spinner diameter="28" />
         </div>
-      } @else if (historyError()) {
-        <p class="py-4 text-center text-sm text-red-600">Could not load your games.</p>
       } @else if (history().length === 0) {
-        <p class="py-4 text-center text-sm text-[var(--mat-sys-on-surface-variant)]">
-          You haven't played any games yet.
+        <p class="py-6 text-center text-sm text-[var(--mat-sys-on-surface-variant)]">
+          @if (hasActiveFilters()) {
+            No games match these filters.
+          } @else {
+            You haven't played any games yet.
+          }
         </p>
       } @else {
-        <ul class="divide-y divide-[var(--mat-sys-outline-variant)]">
+        <!-- While a new page or filter loads, the current list stays put (dimmed) instead of jumping to a spinner. -->
+        <ul
+          class="divide-y divide-[var(--mat-sys-outline-variant)] transition-opacity"
+          [class.opacity-50]="historyLoading()"
+          [attr.aria-busy]="historyLoading()"
+        >
           @for (entry of history(); track entry.gameId) {
             <li>
               <button
                 type="button"
                 (click)="openGame(entry)"
-                class="flex w-full items-center gap-3 py-2 text-left hover:bg-[var(--mat-sys-surface-container-low)]"
+                class="flex w-full items-center gap-3 rounded px-1 py-2 text-left hover:bg-[var(--mat-sys-surface-container-low)]"
               >
                 <span
                   class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -36,10 +150,19 @@
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium text-[var(--mat-sys-on-surface)]">
                     {{ entry.opponentName ?? 'Unknown' }}
+                    @if (entry.opponentEloBefore != null) {
+                      <span class="font-normal text-[var(--mat-sys-on-surface-variant)]">({{ entry.opponentEloBefore }})</span>
+                    }
                   </span>
-                  <span class="block text-xs text-[var(--mat-sys-on-surface-variant)]">
-                    {{ entry.playerColor }} · {{ entry.moveCount }} moves ·
-                    {{ entry.createdAtUtc | date: 'MMM d, y' }}
+                  <span class="flex items-center gap-1 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                    @if (speedIcons[entry.speed]; as icon) {
+                      <mat-icon class="speed-icon">{{ icon }}</mat-icon>
+                    }
+                    <span>
+                      {{ timeControlLabel(entry) }}{{ entry.speed && entry.speed !== 'Untimed' ? ' ' + entry.speed : '' }} ·
+                      {{ entry.playerColor }} · {{ entry.moveCount }} moves ·
+                      {{ entry.createdAtUtc | date: 'MMM d, y' }}
+                    </span>
                   </span>
                 </span>
 
@@ -65,7 +188,7 @@
             <button
               mat-stroked-button
               (click)="loadHistory(historyPage() - 1)"
-              [disabled]="historyPage() <= 1"
+              [disabled]="historyPage() <= 1 || historyLoading()"
             >
               Previous
             </button>
@@ -75,7 +198,7 @@
             <button
               mat-stroked-button
               (click)="loadHistory(historyPage() + 1)"
-              [disabled]="historyPage() >= historyTotalPages()"
+              [disabled]="historyPage() >= historyTotalPages() || historyLoading()"
             >
               Next
             </button>
