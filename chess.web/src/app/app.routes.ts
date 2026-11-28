@@ -5,11 +5,6 @@ import { guestGuard } from './core/guest-guard';
 
 export const routes: Routes = [
   {
-    path: '',
-    loadComponent: () => import('./pages/home/home').then((m) => m.Home),
-    canActivate: [authGuard]
-  },
-  {
     path: 'login',
     loadComponent: () => import('./pages/login/login').then((m) => m.Login),
     canActivate: [guestGuard]
@@ -20,14 +15,28 @@ export const routes: Routes = [
     canActivate: [guestGuard]
   },
   {
-    path: 'game/:gameId',
-    loadComponent: () => import('./pages/game/game').then((m) => m.Game),
-    canActivate: [authGuard]
-  },
-  {
-    path: 'analysis',
-    loadComponent: () => import('./pages/analysis/analysis').then((m) => m.Analysis),
-    canActivate: [authGuard]
+    // Signed-in pages share the shell: top bar plus sidebar.
+    path: '',
+    loadComponent: () => import('./layout/shell').then((m) => m.Shell),
+    canActivate: [authGuard],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./pages/home/home').then((m) => m.Home)
+      },
+      {
+        path: 'history',
+        loadComponent: () => import('./pages/history/history').then((m) => m.History)
+      },
+      {
+        path: 'game/:gameId',
+        loadComponent: () => import('./pages/game/game').then((m) => m.Game)
+      },
+      {
+        path: 'analysis',
+        loadComponent: () => import('./pages/analysis/analysis').then((m) => m.Analysis)
+      }
+    ]
   },
   {
     path: '**',

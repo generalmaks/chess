@@ -1,6 +1,5 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
@@ -34,7 +33,6 @@ interface EngineArrow {
   selector: 'app-analysis',
   imports: [
     NgTemplateOutlet,
-    RouterLink,
     MatButtonModule,
     MatButtonToggleModule,
     MatCardModule,

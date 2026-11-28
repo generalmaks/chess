@@ -1,11 +1,8 @@
-<div class="min-h-screen bg-[var(--mat-sys-surface-container-low)] px-4 py-8">
+<div class="min-h-full px-4 py-8">
   <div class="mx-auto max-w-4xl">
-    @if (!game.opponentJoined() || game.result() !== 'Ongoing') {
-      <div class="mb-4 flex items-center justify-between gap-2">
-        <a mat-button routerLink="/">&larr; Back to lobby</a>
-        @if (game.result() !== 'Ongoing') {
-          <button mat-flat-button (click)="analyze()">Analyze with Stockfish</button>
-        }
+    @if (game.result() !== 'Ongoing') {
+      <div class="mb-4 flex items-center justify-end gap-2">
+        <button mat-flat-button (click)="analyze()">Analyze with Stockfish</button>
       </div>
     }
 

@@ -1,6 +1,5 @@
 import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -11,7 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { Auth } from '../../core/auth';
 import { Game } from '../../core/game';
-import { GameHistoryEntry, TimeControl } from '../../core/models/game.models';
+import { TimeControl } from '../../core/models/game.models';
 
 interface TimeControlOption {
   label: string;
@@ -25,12 +24,9 @@ const TIME_CONTROL_OPTIONS: TimeControlOption[] = [
   { label: '15 | 10', value: { initialMinutes: 15, incrementSeconds: 10 } },
 ];
 
-const HISTORY_PAGE_SIZE = 10;
-
 @Component({
   selector: 'app-home',
   imports: [
-    DatePipe,
     FormsModule,
     MatButtonModule,
     MatButtonToggleModule,
@@ -38,7 +34,6 @@ const HISTORY_PAGE_SIZE = 10;
     MatFormFieldModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    RouterLink,
   ],
   templateUrl: './home.html',
   styleUrl: './home.scss',
@@ -61,16 +56,6 @@ export class Home implements OnDestroy {
   protected readonly selectedTimeControl = computed(
     () => this.timeControlOptions[this.selectedTimeControlIndex()].value,
   );
-
-  protected readonly history = signal<GameHistoryEntry[]>([]);
-  protected readonly historyPage = signal(1);
-  protected readonly historyTotalPages = signal(0);
-  protected readonly historyLoading = signal(false);
-  protected readonly historyError = signal(false);
-
-  constructor() {
-    this.loadHistory(1);
-  }
 
   ngOnDestroy(): void {
     this.stopSearchTimer();
@@ -125,11 +110,6 @@ export class Home implements OnDestroy {
     }
   }
 
-  protected logout(): void {
-    this.auth.logout();
-    this.router.navigateByUrl('/login');
-  }
-
   protected async createGame(color?: 'white' | 'black'): Promise<void> {
     if (this.isCreating() || this.searching()) {
       return;
@@ -156,25 +136,5 @@ export class Home implements OnDestroy {
     }
 
     await this.router.navigate(['/game', gameId]);
-  }
-
-  protected async loadHistory(page: number): Promise<void> {
-    this.historyLoading.set(true);
-    this.historyError.set(false);
-
-    try {
-      const result = await this.game.getHistory(page, HISTORY_PAGE_SIZE);
-      this.history.set(result.items);
-      this.historyPage.set(result.page);
-      this.historyTotalPages.set(result.totalPages);
-    } catch {
-      this.historyError.set(true);
-    } finally {
-      this.historyLoading.set(false);
-    }
-  }
-
-  protected openGame(entry: GameHistoryEntry): void {
-    this.router.navigate(['/game', entry.gameId]);
   }
 }

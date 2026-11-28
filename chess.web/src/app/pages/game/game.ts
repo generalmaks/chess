@@ -1,5 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 
@@ -44,7 +44,7 @@ const RESULT_LABELS: Record<string, string> = {
 
 @Component({
   selector: 'app-game',
-  imports: [RouterLink, MatButtonModule, MatCardModule, PieceSprite],
+  imports: [MatButtonModule, MatCardModule, PieceSprite],
   templateUrl: './game.html',
   styleUrl: './game.scss',
 })
