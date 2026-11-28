@@ -106,6 +106,56 @@ describe('Analysis', () => {
     expect(component.tree.moveRows()[0].tokens.map((t: any) => t.text)).toEqual(['1. e4', 'e5']);
   });
 
+  describe('custom position', () => {
+    it('opens the editor on the current position', () => {
+      component.tree.goToEnd();
+      component.startCustomPosition();
+      expect(component.editor().fen().split(' ')[0]).toBe(component.tree.fen().split(' ')[0]);
+      expect(component.canReview()).toBe(false);
+    });
+
+    it('edits the board instead of playing moves', () => {
+      component.startCustomPosition();
+      component.editorTool.set('wQ');
+      component.onSquareClick({ x: 3, y: 3 });
+
+      expect(component.editor().board()[3][3]).toBe('wQ');
+      expect(component.tree.currentPly()).toBe(0);
+    });
+
+    it('analyses the edited position from scratch', () => {
+      component.startCustomPosition();
+      component.editor().loadFen('4k3/8/8/8/8/8/8/4K2R w K - 0 1');
+      component.analyseCustomPosition();
+
+      expect(component.editor()).toBeNull();
+      expect(component.tree.fen()).toBe('4k3/8/8/8/8/8/8/4K2R w K - 0 1');
+      expect(mainLine()).toEqual([]);
+      expect(component.whiteName()).toBe('White');
+
+      component.playEngineMove('e1g1');
+      expect(component.tree.current().san).toBe('O-O');
+    });
+
+    it('does not analyse an illegal position', () => {
+      component.startCustomPosition();
+      component.editor().clear();
+      component.analyseCustomPosition();
+
+      expect(component.editor()).not.toBeNull();
+      expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    });
+
+    it('leaves the game untouched when cancelled', () => {
+      component.startCustomPosition();
+      component.editor().clear();
+      component.cancelCustomPosition();
+
+      expect(component.editor()).toBeNull();
+      expect(mainLine()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    });
+  });
+
   it('deletes a variation but never the loaded game', () => {
     component.tree.stepForward();
     component.playEngineMove('c7c5');

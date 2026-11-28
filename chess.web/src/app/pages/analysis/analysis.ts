@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -21,8 +22,11 @@ import { GameReviewService, MoveFeedback } from './game-review.service';
 import { LiveAnalysis } from './live-analysis';
 import { Coord } from './move-tree';
 import { MoveTreeStore } from './move-tree.store';
+import { CASTLING_RIGHTS, CastlingRight, EditorTool, PositionEditor } from './position-editor';
 
 const PROMOTION_PIECES = ['q', 'r', 'b', 'n'] as const;
+const EDITOR_PIECE_TYPES = ['K', 'Q', 'R', 'B', 'N', 'P'] as const;
+const CASTLING_LABELS: Record<CastlingRight, string> = { K: 'O-O', Q: 'O-O-O', k: 'O-O', q: 'O-O-O' };
 
 interface EngineArrow {
   points: string; // SVG polygon in board units (each square is 1×1)
@@ -36,6 +40,7 @@ interface EngineArrow {
     MatButtonModule,
     MatButtonToggleModule,
     MatCardModule,
+    MatCheckboxModule,
     MatIconModule,
     MatMenuModule,
     MatProgressBarModule,
@@ -65,12 +70,29 @@ export class Analysis implements OnInit {
   protected readonly importError = signal<string | null>(null);
   protected readonly copied = signal(false);
 
-  private readonly board = computed(() => toBoard(this.tree.chess()));
+  // ---- custom position editor ----
+
+  // Set while the user is building a custom position; the board then shows and edits it.
+  protected readonly editor = signal<PositionEditor | null>(null);
+  protected readonly startingFen = DEFAULT_POSITION;
+  protected readonly editorTool = signal<EditorTool>('wP');
+  protected readonly editorFenText = signal('');
+  protected readonly editorFenError = signal<string | null>(null);
+  protected readonly editorPalette = (['w', 'b'] as const).map((color) =>
+    EDITOR_PIECE_TYPES.map((type) => `${color}${type}`)
+  );
+  protected readonly castlingOptions = CASTLING_RIGHTS.map((right) => ({
+    right,
+    label: CASTLING_LABELS[right],
+    side: right === right.toUpperCase() ? 'White' : 'Black',
+  }));
+
+  private readonly board = computed(() => this.editor()?.board() ?? toBoard(this.tree.chess()));
   protected readonly sideToMove = computed(() => this.tree.chess().turn());
 
   protected readonly legalTargets = computed<Coord[]>(() => {
     const sel = this.selected();
-    if (!sel) {
+    if (!sel || this.editor()) {
       return [];
     }
     return this.tree
@@ -81,7 +103,7 @@ export class Analysis implements OnInit {
 
   protected readonly arrows = computed<EngineArrow[]>(() => {
     const { showArrows, arrowCount } = this.settings();
-    if (!showArrows) {
+    if (!showArrows || this.editor()) {
       return [];
     }
     const flip = this.flipped();
@@ -107,7 +129,9 @@ export class Analysis implements OnInit {
   protected readonly panelView = signal<'review' | 'analysis'>('analysis');
   protected readonly showReviewPanel = computed(() => this.review.hasResult() && this.panelView() === 'review');
 
-  protected readonly canReview = computed(() => this.tree.mainLineNodes().length > 1 && !this.review.isRunning());
+  protected readonly canReview = computed(
+    () => !this.editor() && this.tree.mainLineNodes().length > 1 && !this.review.isRunning()
+  );
   protected readonly currentFeedback = computed<MoveFeedback | null>(() =>
     this.review.feedbackFor(this.tree.current())
   );
@@ -115,7 +139,7 @@ export class Analysis implements OnInit {
   protected readonly boardFeedback = computed(() => {
     const feedback = this.currentFeedback();
     const to = this.tree.current().to;
-    if (!feedback || !to) {
+    if (!feedback || !to || this.editor()) {
       return null;
     }
     const flip = this.flipped();
@@ -204,6 +228,9 @@ export class Analysis implements OnInit {
   }
 
   protected isLastMoveSquare(square: Coord): boolean {
+    if (this.editor()) {
+      return false;
+    }
     const { from, to } = this.tree.current();
     return (from?.x === square.x && from?.y === square.y) || (to?.x === square.x && to?.y === square.y);
   }
@@ -221,6 +248,11 @@ export class Analysis implements OnInit {
   }
 
   protected onSquareClick(square: Coord): void {
+    const editor = this.editor();
+    if (editor) {
+      editor.apply(this.editorTool(), square);
+      return;
+    }
     if (this.pendingPromotion()) {
       return;
     }
@@ -266,7 +298,7 @@ export class Analysis implements OnInit {
 
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+    if (this.editor() || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
       return;
     }
     switch (event.key) {
@@ -306,9 +338,51 @@ export class Analysis implements OnInit {
   // ---- loading positions ----
 
   protected reset(): void {
+    this.editor.set(null);
     this.loadLine(DEFAULT_POSITION, []);
     this.whiteName.set('White');
     this.blackName.set('Black');
+  }
+
+  // Opens the editor on the position currently on the board.
+  protected startCustomPosition(): void {
+    this.editor.set(new PositionEditor(this.tree.fen()));
+    this.editorFenError.set(null);
+    this.editorFenText.set('');
+    this.selected.set(null);
+    this.pendingPromotion.set(null);
+  }
+
+  protected cancelCustomPosition(): void {
+    this.editor.set(null);
+  }
+
+  protected analyseCustomPosition(): void {
+    const editor = this.editor();
+    if (!editor || editor.error()) {
+      return;
+    }
+    this.editor.set(null);
+    this.loadLine(editor.fen(), []);
+    this.whiteName.set('White');
+    this.blackName.set('Black');
+  }
+
+  protected loadEditorFen(): void {
+    const text = this.editorFenText().trim();
+    if (!text) {
+      return;
+    }
+    if (this.editor()?.loadFen(text)) {
+      this.editorFenText.set('');
+      this.editorFenError.set(null);
+    } else {
+      this.editorFenError.set('That is not a valid FEN.');
+    }
+  }
+
+  protected setEditorCastling(right: CastlingRight, enabled: boolean): void {
+    this.editor()?.setCastling(right, enabled);
   }
 
   // Accepts either a FEN or a PGN.

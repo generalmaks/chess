@@ -148,3 +148,37 @@
   line-height: 1;
   letter-spacing: -0.03em; // keeps the two-character symbols (?!, ??) inside the circle
 }
+
+// Piece palette of the custom position editor.
+.editor-tool {
+  border: 1px solid var(--mat-sys-outline-variant);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+
+  img {
+    transition: transform 120ms ease;
+  }
+
+  &:hover {
+    background-color: var(--mat-sys-surface-container-highest);
+    border-color: var(--mat-sys-outline);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mat-sys-primary) 35%, transparent);
+
+  }
+
+  // Doubled class so the selected look also wins over :hover while the pointer is still on it.
+  &.editor-tool-active {
+    background-color: var(--mat-sys-primary-container);
+    border-color: var(--mat-sys-primary);
+    box-shadow: 0 0 0 2px var(--mat-sys-primary);
+  }
+}
+
+.editor-eraser-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 18px;
+}
