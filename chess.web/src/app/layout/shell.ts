@@ -23,8 +23,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Analysis', icon: 'insights', path: '/analysis', matches: (url) => url.startsWith('/analysis') },
 ];
 
-// The layout around every signed-in page: a top bar with the logo and account controls,
-// and a sidebar to move between sections. Login and register render without it.
+// The layout around every signed-in page: a top bar with the logo, and a sidebar to move
+// between sections with the account controls at its bottom. Login and register render without it.
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, MatIconButton, MatIconModule, MatTooltipModule, ThemeToggle],

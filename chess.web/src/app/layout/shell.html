@@ -6,19 +6,6 @@
       <img src="/pieces/wN.svg" alt="" class="h-8 w-8" />
       <span class="text-lg font-semibold tracking-tight">Chess</span>
     </a>
-
-    <span class="flex-1"></span>
-
-    @if (auth.username(); as username) {
-      <div class="mr-1 hidden flex-col items-end leading-tight sm:flex">
-        <span class="text-sm font-medium text-[var(--mat-sys-on-surface)]">{{ username }}</span>
-        <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">Elo {{ auth.eloRating() }}</span>
-      </div>
-    }
-    <app-theme-toggle />
-    <button mat-icon-button type="button" aria-label="Log out" matTooltip="Log out" (click)="logout()">
-      <mat-icon>logout</mat-icon>
-    </button>
   </header>
 
   <div class="flex min-h-0 flex-1">
@@ -37,6 +24,20 @@
           <span class="text-xs font-medium md:text-sm">{{ item.label }}</span>
         </a>
       }
+
+      <!-- Account controls, pinned to the bottom of the sidebar. -->
+      <div class="mt-auto flex flex-col items-center gap-1 border-t border-[var(--mat-sys-outline-variant)] pt-2 md:flex-row md:gap-0 md:pl-2">
+        @if (auth.username(); as username) {
+          <div class="hidden min-w-0 flex-1 flex-col leading-tight md:flex">
+            <span class="truncate text-sm font-medium text-[var(--mat-sys-on-surface)]" [title]="username">{{ username }}</span>
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">Elo {{ auth.eloRating() }}</span>
+          </div>
+        }
+        <app-theme-toggle />
+        <button mat-icon-button type="button" aria-label="Log out" matTooltip="Log out" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+        </button>
+      </div>
     </nav>
 
     <main class="min-w-0 flex-1 overflow-auto">

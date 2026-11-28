@@ -57,11 +57,12 @@ describe('Shell', () => {
     expect(navLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/analysis']);
   });
 
-  it('shows the signed-in player in the top bar', async () => {
+  it('shows the signed-in player at the bottom of the sidebar', async () => {
     const { root } = await renderAt('/');
 
-    expect(root.querySelector('header')?.textContent).toContain('magnus');
-    expect(root.querySelector('header')?.textContent).toContain('Elo 1450');
+    expect(root.querySelector('nav')?.textContent).toContain('magnus');
+    expect(root.querySelector('nav')?.textContent).toContain('Elo 1450');
+    expect(root.querySelector('header')?.textContent).not.toContain('magnus');
   });
 
   it.each([
