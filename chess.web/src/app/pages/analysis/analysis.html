@@ -70,7 +70,8 @@
           }
         </span>
       </div>
-      <ul class="px-3 py-2 text-sm">
+      <!-- Always at least two rows tall (py-2 + 2 × h-8), so positions with fewer lines, like mate in 1, don't shift the page. -->
+      <ul class="min-h-20 px-3 py-2 text-sm">
         @if (engine.gameOverInPosition()) {
           <li class="flex h-16 items-center text-[var(--mat-sys-on-surface-variant)]">
             No engine lines — the game is over in this position.
