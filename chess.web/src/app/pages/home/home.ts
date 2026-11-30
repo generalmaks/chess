@@ -1,110 +1,87 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { FormsModule } from '@angular/forms';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { Auth } from '../../core/auth';
 import { Game } from '../../core/game';
-import { TimeControl } from '../../core/models/game.models';
+import { GameHistoryEntry, GameHistoryFilter, GameSpeed, TimeControl } from '../../core/models/game.models';
+import { SPEED_SYMBOLS, timeControlLabel } from '../../core/time-controls';
 
-interface TimeControlOption {
+interface QuickPlayOption {
+  speed: GameSpeed;
   label: string;
-  value: TimeControl | null;
+  timeControl: TimeControl;
 }
 
-interface TimeControlGroup {
-  label: string;
-  icon: string;
-  // Positions in TIME_CONTROL_OPTIONS, which is what selectedTimeControlIndex points into.
-  optionIndexes: number[];
-}
-
-function minutes(initialMinutes: number, incrementSeconds = 0): TimeControlOption {
-  return {
-    label: incrementSeconds ? `${initialMinutes} | ${incrementSeconds}` : `${initialMinutes} min`,
-    value: { initialMinutes, incrementSeconds },
-  };
-}
-
-const GROUPED_TIME_CONTROLS: { label: string; icon: string; options: TimeControlOption[] }[] = [
-  { label: 'Bullet', icon: 'rocket', options: [minutes(1), minutes(1, 1), minutes(2, 1)] },
-  { label: 'Blitz', icon: 'bolt', options: [minutes(3), minutes(3, 2), minutes(5)] },
-  { label: 'Rapid', icon: 'acute', options: [minutes(10), minutes(15, 10), minutes(20)] },
-  { label: 'Classical', icon: 'hourglass', options: [minutes(45, 30), minutes(60, 30), minutes(90, 30)] },
+const QUICK_PLAY_OPTIONS: QuickPlayOption[] = [
+  { speed: 'Bullet', label: '1 min', timeControl: { initialMinutes: 1, incrementSeconds: 0 } },
+  { speed: 'Blitz', label: '3 min', timeControl: { initialMinutes: 3, incrementSeconds: 0 } },
+  { speed: 'Rapid', label: '10 min', timeControl: { initialMinutes: 10, incrementSeconds: 0 } },
 ];
 
-// Untimed comes first so the page opens with nothing to queue for until a clock is picked.
-const TIME_CONTROL_OPTIONS: TimeControlOption[] = [
-  { label: 'Untimed', value: null },
-  ...GROUPED_TIME_CONTROLS.flatMap((group) => group.options),
-];
+const RECENT_PAGE_SIZE = 10;
 
-const TIME_CONTROL_GROUPS: TimeControlGroup[] = (() => {
-  let next = 1;
-  return GROUPED_TIME_CONTROLS.map((group) => ({
-    label: group.label,
-    icon: group.icon,
-    optionIndexes: group.options.map(() => next++),
-  }));
-})();
+interface PlayerStats {
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+}
 
 @Component({
   selector: 'app-home',
-  imports: [
-    FormsModule,
-    MatButtonModule,
-    MatButtonToggleModule,
-    MatCardModule,
-    MatFormFieldModule,
-    MatIconModule,
-    MatInputModule,
-    MatProgressSpinnerModule,
-  ],
+  imports: [DatePipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
-export class Home implements OnDestroy {
+export class Home implements OnInit, OnDestroy {
   protected readonly auth = inject(Auth);
   private readonly game = inject(Game);
   private readonly router = inject(Router);
 
+  protected readonly quickPlayOptions = QUICK_PLAY_OPTIONS;
+  protected readonly speedSymbols = SPEED_SYMBOLS;
+  protected readonly timeControlLabel = timeControlLabel;
+
   protected readonly searching = this.game.searching;
+  protected readonly searchingFor = signal<GameSpeed | null>(null);
   protected readonly searchElapsedSeconds = signal(0);
   private searchTimer: ReturnType<typeof setInterval> | null = null;
-
-  protected readonly isCreating = signal(false);
-  protected readonly joinGameId = signal('');
   protected readonly errorMessage = signal<string | null>(null);
 
-  protected readonly timeControlOptions = TIME_CONTROL_OPTIONS;
-  protected readonly timeControlGroups = TIME_CONTROL_GROUPS;
-  protected readonly selectedTimeControlIndex = signal(0);
-  protected readonly selectedTimeControl = computed(
-    () => this.timeControlOptions[this.selectedTimeControlIndex()].value,
-  );
+  protected readonly stats = signal<PlayerStats | null>(null);
+
+  protected readonly history = signal<GameHistoryEntry[]>([]);
+  protected readonly historyPage = signal(1);
+  protected readonly historyTotalPages = signal(0);
+  protected readonly historyLoading = signal(false);
+  protected readonly historyError = signal(false);
+
+  ngOnInit(): void {
+    this.loadHistory(1);
+    this.loadStats();
+  }
 
   ngOnDestroy(): void {
     this.stopSearchTimer();
     this.game.cancelSearch();
   }
 
-  protected async findOpponent(): Promise<void> {
-    const timeControl = this.selectedTimeControl();
-    if (!timeControl || this.searching()) {
+  protected async quickPlay(option: QuickPlayOption): Promise<void> {
+    if (this.searching()) {
       return;
     }
 
     this.errorMessage.set(null);
+    this.searchingFor.set(option.speed);
     this.startSearchTimer();
 
     try {
-      const gameId = await this.game.findMatch(timeControl);
+      const gameId = await this.game.findMatch(option.timeControl);
       if (gameId) {
         await this.router.navigate(['/game', gameId]);
       }
@@ -112,6 +89,7 @@ export class Home implements OnDestroy {
       this.errorMessage.set('Could not join the queue. Try again in a moment.');
     } finally {
       this.stopSearchTimer();
+      this.searchingFor.set(null);
     }
   }
 
@@ -123,6 +101,38 @@ export class Home implements OnDestroy {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  }
+
+  protected async loadHistory(page: number): Promise<void> {
+    this.historyLoading.set(true);
+    this.historyError.set(false);
+
+    try {
+      const result = await this.game.getHistory(page, RECENT_PAGE_SIZE);
+      this.history.set(result.items);
+      this.historyPage.set(result.page);
+      this.historyTotalPages.set(result.totalPages);
+    } catch {
+      this.historyError.set(true);
+    } finally {
+      this.historyLoading.set(false);
+    }
+  }
+
+  protected openGame(entry: GameHistoryEntry): void {
+    this.router.navigate(['/game', entry.gameId]);
+  }
+
+  private async loadStats(): Promise<void> {
+    const count = async (outcome?: GameHistoryFilter['outcome']) =>
+      (await this.game.getHistory(1, 1, { outcome })).totalCount;
+
+    try {
+      const [games, wins, draws, losses] = await Promise.all([count(), count('Win'), count('Draw'), count('Loss')]);
+      this.stats.set({ games, wins, draws, losses });
+    } catch {
+      this.stats.set(null);
+    }
   }
 
   private startSearchTimer(): void {
@@ -140,33 +150,5 @@ export class Home implements OnDestroy {
       clearInterval(this.searchTimer);
       this.searchTimer = null;
     }
-  }
-
-  protected async createGame(color?: 'white' | 'black'): Promise<void> {
-    if (this.isCreating() || this.searching()) {
-      return;
-    }
-
-    this.errorMessage.set(null);
-    this.isCreating.set(true);
-
-    try {
-      const timeControl = this.timeControlOptions[this.selectedTimeControlIndex()].value ?? undefined;
-      const response = await this.game.createGame(color, timeControl);
-      await this.router.navigate(['/game', response.gameId]);
-    } catch {
-      this.errorMessage.set('Could not create a game.');
-    } finally {
-      this.isCreating.set(false);
-    }
-  }
-
-  protected async joinGame(): Promise<void> {
-    const gameId = this.joinGameId().trim();
-    if (!gameId) {
-      return;
-    }
-
-    await this.router.navigate(['/game', gameId]);
   }
 }

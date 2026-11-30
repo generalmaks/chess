@@ -17,6 +17,7 @@ import {
   GameHistorySort,
   GameSpeed,
 } from '../../core/models/game.models';
+import { timeControlLabel } from '../../core/time-controls';
 
 const HISTORY_PAGE_SIZE = 10;
 // Typing in the rating and opponent fields waits this long before querying.
@@ -180,10 +181,7 @@ export class History implements OnDestroy {
   }
 
   protected timeControlLabel(entry: GameHistoryEntry): string {
-    if (entry.initialSeconds == null) return 'Untimed';
-    const minutes = entry.initialSeconds / 60;
-    const initial = Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1).replace(/\.0$/, '');
-    return `${initial}+${entry.incrementSeconds ?? 0}`;
+    return timeControlLabel(entry.initialSeconds, entry.incrementSeconds);
   }
 
   private applyFilter(next: GameHistoryFilter): void {

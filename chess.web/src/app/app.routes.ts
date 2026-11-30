@@ -25,6 +25,10 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/home/home').then((m) => m.Home)
       },
       {
+        path: 'play',
+        loadComponent: () => import('./pages/play/play').then((m) => m.Play)
+      },
+      {
         path: 'history',
         loadComponent: () => import('./pages/history/history').then((m) => m.History)
       },

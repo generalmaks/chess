@@ -19,6 +19,7 @@ describe('Shell', () => {
       providers: [
         provideRouter([
           { path: '', component: Blank },
+          { path: 'play', component: Blank },
           { path: 'history', component: Blank },
           { path: 'analysis', component: Blank },
           { path: 'game/:gameId', component: Blank },
@@ -53,8 +54,8 @@ describe('Shell', () => {
   it('shows the sidebar buttons in order', async () => {
     const { root } = await renderAt('/');
 
-    expect(navLinks(root).map(label)).toEqual(['Play', 'History', 'Analysis']);
-    expect(navLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/history', '/analysis']);
+    expect(navLinks(root).map(label)).toEqual(['Home', 'Play', 'History', 'Analysis']);
+    expect(navLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/play', '/history', '/analysis']);
   });
 
   it('shows the signed-in player at the bottom of the sidebar', async () => {
@@ -66,7 +67,8 @@ describe('Shell', () => {
   });
 
   it.each([
-    ['/', 'Play'],
+    ['/', 'Home'],
+    ['/play', 'Play'],
     ['/game/abc', 'Play'],
     ['/history', 'History'],
     ['/analysis?ply=3', 'Analysis'],

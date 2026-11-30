@@ -18,7 +18,8 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Play', icon: 'sports_esports', path: '/', matches: (url) => url === '/' || url.startsWith('/game/') },
+  { label: 'Home', icon: 'home', path: '/', matches: (url) => url === '/' },
+  { label: 'Play', icon: 'sports_esports', path: '/play', matches: (url) => url === '/play' || url.startsWith('/game/') },
   { label: 'History', icon: 'history', path: '/history', matches: (url) => url.startsWith('/history') },
   { label: 'Analysis', icon: 'insights', path: '/analysis', matches: (url) => url.startsWith('/analysis') },
 ];
