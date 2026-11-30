@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
@@ -17,12 +18,41 @@ interface TimeControlOption {
   value: TimeControl | null;
 }
 
+interface TimeControlGroup {
+  label: string;
+  icon: string;
+  // Positions in TIME_CONTROL_OPTIONS, which is what selectedTimeControlIndex points into.
+  optionIndexes: number[];
+}
+
+function minutes(initialMinutes: number, incrementSeconds = 0): TimeControlOption {
+  return {
+    label: incrementSeconds ? `${initialMinutes} | ${incrementSeconds}` : `${initialMinutes} min`,
+    value: { initialMinutes, incrementSeconds },
+  };
+}
+
+const GROUPED_TIME_CONTROLS: { label: string; icon: string; options: TimeControlOption[] }[] = [
+  { label: 'Bullet', icon: 'rocket', options: [minutes(1), minutes(1, 1), minutes(2, 1)] },
+  { label: 'Blitz', icon: 'bolt', options: [minutes(3), minutes(3, 2), minutes(5)] },
+  { label: 'Rapid', icon: 'acute', options: [minutes(10), minutes(15, 10), minutes(20)] },
+  { label: 'Classical', icon: 'hourglass', options: [minutes(45, 30), minutes(60, 30), minutes(90, 30)] },
+];
+
+// Untimed comes first so the page opens with nothing to queue for until a clock is picked.
 const TIME_CONTROL_OPTIONS: TimeControlOption[] = [
   { label: 'Untimed', value: null },
-  { label: '5 min', value: { initialMinutes: 5, incrementSeconds: 0 } },
-  { label: '10 min', value: { initialMinutes: 10, incrementSeconds: 0 } },
-  { label: '15 | 10', value: { initialMinutes: 15, incrementSeconds: 10 } },
+  ...GROUPED_TIME_CONTROLS.flatMap((group) => group.options),
 ];
+
+const TIME_CONTROL_GROUPS: TimeControlGroup[] = (() => {
+  let next = 1;
+  return GROUPED_TIME_CONTROLS.map((group) => ({
+    label: group.label,
+    icon: group.icon,
+    optionIndexes: group.options.map(() => next++),
+  }));
+})();
 
 @Component({
   selector: 'app-home',
@@ -32,6 +62,7 @@ const TIME_CONTROL_OPTIONS: TimeControlOption[] = [
     MatButtonToggleModule,
     MatCardModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
   ],
@@ -52,6 +83,7 @@ export class Home implements OnDestroy {
   protected readonly errorMessage = signal<string | null>(null);
 
   protected readonly timeControlOptions = TIME_CONTROL_OPTIONS;
+  protected readonly timeControlGroups = TIME_CONTROL_GROUPS;
   protected readonly selectedTimeControlIndex = signal(0);
   protected readonly selectedTimeControl = computed(
     () => this.timeControlOptions[this.selectedTimeControlIndex()].value,

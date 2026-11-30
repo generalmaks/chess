@@ -69,7 +69,7 @@ describe('Home matchmaking', () => {
 
     await component.findOpponent();
 
-    expect(gameMock.findMatch).toHaveBeenCalledWith({ initialMinutes: 5, incrementSeconds: 0 });
+    expect(gameMock.findMatch).toHaveBeenCalledWith({ initialMinutes: 1, incrementSeconds: 0 });
     expect(navigate).toHaveBeenCalledWith(['/game', 'matched-game']);
   });
 

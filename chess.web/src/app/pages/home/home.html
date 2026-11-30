@@ -1,6 +1,6 @@
 <div class="min-h-full px-4 py-8">
   <div class="mx-auto max-w-3xl">
-    <mat-card class="mx-auto max-w-md p-4">
+    <mat-card class="mx-auto max-w-lg p-4">
       <mat-card-header>
         <mat-card-title class="w-full text-center text-2xl">Play chess</mat-card-title>
       </mat-card-header>
@@ -9,16 +9,40 @@
         <section class="mb-8">
           <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Time control</h2>
 
-          <mat-button-toggle-group
-            class="mb-6 w-full"
-            [value]="selectedTimeControlIndex()"
-            (change)="selectedTimeControlIndex.set($event.value)"
-            [disabled]="searching()"
-          >
-            @for (option of timeControlOptions; track option.label; let i = $index) {
-              <mat-button-toggle [value]="i" class="flex-1">{{ option.label }}</mat-button-toggle>
+          <div class="mb-6 flex flex-col gap-2">
+            @for (group of timeControlGroups; track group.label) {
+              <div class="flex items-center gap-3">
+                <span class="flex w-32 shrink-0 items-center gap-2 text-base font-medium text-[var(--mat-sys-on-surface-variant)]">
+                  <mat-icon fontSet="material-symbols-outlined" class="speed-icon" aria-hidden="true">{{ group.icon }}</mat-icon>
+                  {{ group.label }}
+                </span>
+                <!-- One toggle group per speed; they share one selection, so only the row holding it shows a pick. -->
+                <mat-button-toggle-group
+                  class="flex-1"
+                  [attr.aria-label]="group.label + ' time controls'"
+                  [value]="selectedTimeControlIndex()"
+                  (change)="selectedTimeControlIndex.set($event.value)"
+                  [disabled]="searching()"
+                >
+                  @for (i of group.optionIndexes; track i) {
+                    <mat-button-toggle [value]="i" class="flex-1 text-base">{{ timeControlOptions[i].label }}</mat-button-toggle>
+                  }
+                </mat-button-toggle-group>
+              </div>
             }
-          </mat-button-toggle-group>
+            <div class="flex items-center gap-3">
+              <span class="w-32 shrink-0 pl-8 text-base font-medium text-[var(--mat-sys-on-surface-variant)]">No clock</span>
+              <mat-button-toggle-group
+                class="flex-1"
+                aria-label="Untimed"
+                [value]="selectedTimeControlIndex()"
+                (change)="selectedTimeControlIndex.set($event.value)"
+                [disabled]="searching()"
+              >
+                <mat-button-toggle [value]="0" class="flex-1 text-base">{{ timeControlOptions[0].label }}</mat-button-toggle>
+              </mat-button-toggle-group>
+            </div>
+          </div>
 
           <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Play online</h2>
 
