@@ -21,6 +21,7 @@ describe('Shell', () => {
           { path: '', component: Blank },
           { path: 'play', component: Blank },
           { path: 'history', component: Blank },
+          { path: 'rating', component: Blank },
           { path: 'analysis', component: Blank },
           { path: 'game/:gameId', component: Blank },
           { path: 'login', component: Blank },
@@ -54,8 +55,8 @@ describe('Shell', () => {
   it('shows the sidebar buttons in order', async () => {
     const { root } = await renderAt('/');
 
-    expect(navLinks(root).map(label)).toEqual(['Home', 'Play', 'History', 'Analysis']);
-    expect(navLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/play', '/history', '/analysis']);
+    expect(navLinks(root).map(label)).toEqual(['Home', 'Play', 'History', 'Rating', 'Analysis']);
+    expect(navLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/play', '/history', '/rating', '/analysis']);
   });
 
   it('shows the signed-in player at the bottom of the sidebar', async () => {
@@ -71,6 +72,7 @@ describe('Shell', () => {
     ['/play', 'Play'],
     ['/game/abc', 'Play'],
     ['/history', 'History'],
+    ['/rating', 'Rating'],
     ['/analysis?ply=3', 'Analysis'],
   ])('marks the section for %s as current', async (url, label) => {
     const { root } = await renderAt(url);

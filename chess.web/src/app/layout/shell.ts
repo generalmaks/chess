@@ -21,6 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Home', icon: 'home', path: '/', matches: (url) => url === '/' },
   { label: 'Play', icon: 'sports_esports', path: '/play', matches: (url) => url === '/play' || url.startsWith('/game/') },
   { label: 'History', icon: 'history', path: '/history', matches: (url) => url.startsWith('/history') },
+  { label: 'Rating', icon: 'show_chart', path: '/rating', matches: (url) => url.startsWith('/rating') },
   { label: 'Analysis', icon: 'insights', path: '/analysis', matches: (url) => url.startsWith('/analysis') },
 ];
 

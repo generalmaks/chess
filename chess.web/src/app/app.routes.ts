@@ -33,6 +33,10 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/history/history').then((m) => m.History)
       },
       {
+        path: 'rating',
+        loadComponent: () => import('./pages/rating/rating').then((m) => m.Rating)
+      },
+      {
         path: 'game/:gameId',
         loadComponent: () => import('./pages/game/game').then((m) => m.Game)
       },
