@@ -1,0 +1,184 @@
+// Eval bar (w-9 + mr-2) + rank labels (w-6), so names and file labels line up with the board.
+.board-gutter {
+  width: 4.75rem;
+  flex-shrink: 0;
+}
+
+.eval-bar {
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.eval-white {
+  background-color: #f5f5f4;
+}
+
+.eval-black {
+  background-color: #262421;
+}
+
+.eval-chip-white {
+  background-color: #f5f5f4;
+  color: #1c1917;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.eval-chip-black {
+  background-color: #262421;
+  color: #fafaf9;
+  // Same border width as the white chip so rows keep the same height either way.
+  border: 1px solid #262421;
+}
+
+.last-move {
+  background-color: rgba(250, 204, 21, 0.4);
+  pointer-events: none;
+}
+
+.move-active {
+  background-color: var(--mat-sys-primary-container);
+}
+
+.legal-move-dot {
+  position: absolute;
+  width: 28%;
+  height: 28%;
+  border-radius: 9999px;
+  background-color: rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.legal-capture {
+  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.35);
+}
+
+.engine-arrow-best {
+  fill: #15803d;
+  fill-opacity: 0.8;
+}
+
+.engine-arrow-alt {
+  fill: #15803d;
+  fill-opacity: 0.4;
+}
+
+// ---- game review ----
+
+.review-button {
+  --mat-button-filled-container-color: #16a34a;
+  --mat-button-filled-label-text-color: #ffffff;
+}
+
+.review-brilliant { color: #0d9488; }
+.review-best { color: #16a34a; }
+.review-excellent { color: #22c55e; }
+.review-good { color: #84cc16; }
+.review-inaccuracy { color: #eab308; }
+.review-mistake { color: #f97316; }
+.review-blunder { color: #dc2626; }
+
+// Solid badge in the move feedback row, coloured by the classification class above.
+.review-badge.review-brilliant { background-color: #0d9488; color: #fff; }
+.review-badge.review-best { background-color: #16a34a; color: #fff; }
+.review-badge.review-excellent { background-color: #22c55e; color: #fff; }
+.review-badge.review-good { background-color: #84cc16; color: #fff; }
+.review-badge.review-inaccuracy { background-color: #eab308; color: #fff; }
+.review-badge.review-mistake { background-color: #f97316; color: #fff; }
+.review-badge.review-blunder { background-color: #dc2626; color: #fff; }
+
+.review-graph {
+  background-color: #262421;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.review-graph-white {
+  fill: #f5f5f4;
+}
+
+.review-graph-mid {
+  stroke: #a8a29e;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.review-graph-cursor {
+  width: 2px;
+  margin-left: -1px;
+  background-color: var(--mat-sys-primary);
+  pointer-events: none;
+}
+
+.review-graph-marker {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  border: 1.5px solid #fff;
+  pointer-events: auto;
+}
+
+// ---- review feedback on the board ----
+
+// Lets the badge scale with the board (cqw = 1% of the board's width).
+.board {
+  container-type: inline-size;
+}
+
+// The reviewed piece glows in its classification colour (currentColor comes from .review-*).
+.piece-glow {
+  z-index: 1;
+  filter: drop-shadow(0 0 0.35cqw currentColor) drop-shadow(0 0 1cqw currentColor);
+}
+
+.board-review-badge {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2; // above the pieces, including the glowing one (z-index 1)
+  width: 36%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  border: 0.2cqw solid #fff;
+  box-shadow: 0 0.2cqw 0.6cqw rgba(0, 0, 0, 0.45);
+  font-size: 2.6cqw;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em; // keeps the two-character symbols (?!, ??) inside the circle
+}
+
+// Piece palette of the custom position editor.
+.editor-tool {
+  border: 1px solid var(--mat-sys-outline-variant);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+
+  img {
+    transition: transform 120ms ease;
+  }
+
+  &:hover {
+    background-color: var(--mat-sys-surface-container-highest);
+    border-color: var(--mat-sys-outline);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mat-sys-primary) 35%, transparent);
+
+  }
+
+  // Doubled class so the selected look also wins over :hover while the pointer is still on it.
+  &.editor-tool-active {
+    background-color: var(--mat-sys-primary-container);
+    border-color: var(--mat-sys-primary);
+    box-shadow: 0 0 0 2px var(--mat-sys-primary);
+  }
+}
+
+.editor-eraser-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 18px;
+}

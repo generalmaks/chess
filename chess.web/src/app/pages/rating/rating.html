@@ -1,0 +1,177 @@
+<div class="min-h-full px-4 py-8">
+  <mat-card class="mx-auto max-w-4xl p-4">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-semibold text-[var(--mat-sys-on-surface)]">Rating history</h1>
+      <mat-button-toggle-group
+        aria-label="Time range"
+        [value]="range()"
+        (change)="setRange($event.value)"
+        hideSingleSelectionIndicator
+      >
+        @for (r of ranges; track r.key) {
+          <mat-button-toggle [value]="r.key">{{ r.label }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </div>
+
+    @if (summary(); as s) {
+      <dl class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="stat-tile">
+          <dt>Current</dt>
+          <dd>{{ s.current }}</dd>
+        </div>
+        <div class="stat-tile">
+          <dt>Change</dt>
+          <dd [class.text-green-600]="s.change > 0" [class.text-red-600]="s.change < 0">{{ signed(s.change) }}</dd>
+        </div>
+        <div class="stat-tile">
+          <dt>Peak</dt>
+          <dd>{{ s.peak }}</dd>
+        </div>
+        <div class="stat-tile">
+          <dt>Lowest</dt>
+          <dd>{{ s.lowest }}</dd>
+        </div>
+      </dl>
+    }
+
+    <!-- Always rendered so its width can be measured before the data arrives. -->
+    <div #chartHost class="relative w-full">
+      @if (loading()) {
+        <div class="flex items-center justify-center" [style.height.px]="height"><mat-spinner diameter="32" /></div>
+      } @else if (error()) {
+        <p class="flex items-center justify-center text-sm text-red-600" [style.height.px]="height">
+          Could not load your rating history.
+        </p>
+      } @else if (chart(); as c) {
+        <svg
+          class="chart block w-full touch-none outline-none"
+          [attr.width]="width()"
+          [attr.height]="height"
+          [attr.viewBox]="'0 0 ' + width() + ' ' + height"
+          role="img"
+          tabindex="0"
+          [attr.aria-label]="'Elo over ' + summary()!.games + ' rated games, from ' + (summary()!.current - summary()!.change) + ' to ' + summary()!.current + '. Use arrow keys to step through games.'"
+          (pointermove)="onPointerMove($event)"
+          (pointerleave)="hoverIndex.set(null)"
+          (blur)="hoverIndex.set(null)"
+          (keydown)="onKeydown($event)"
+          (click)="openHovered()"
+        >
+          <!-- Grid and axes -->
+          @for (t of c.yTicks; track t.value) {
+            <line class="grid-line" [attr.x1]="margin.left" [attr.x2]="c.plotRight" [attr.y1]="t.py" [attr.y2]="t.py" />
+            <text class="axis-label" [attr.x]="margin.left - 8" [attr.y]="t.py" text-anchor="end" dominant-baseline="middle">
+              {{ t.value }}
+            </text>
+          }
+          @for (t of c.xTicks; track t.value; let first = $first; let last = $last) {
+            <text
+              class="axis-label"
+              [attr.x]="t.px"
+              [attr.y]="height - 8"
+              [attr.text-anchor]="first ? 'start' : last ? 'end' : 'middle'"
+            >
+              {{ t.label }}
+            </text>
+          }
+
+          <!-- Series -->
+          <path class="series-area" [attr.d]="c.area" />
+          <path class="series-line" [attr.d]="c.line" />
+          @if (c.pts.length === 1) {
+            <circle class="series-dot" [attr.cx]="c.pts[0].px" [attr.cy]="c.pts[0].py" r="4" />
+          }
+
+          <!-- Crosshair -->
+          @if (hovered(); as h) {
+            <line class="crosshair" [attr.x1]="h.px" [attr.x2]="h.px" [attr.y1]="margin.top" [attr.y2]="c.baseline" />
+            <circle class="hover-dot" [attr.cx]="h.px" [attr.cy]="h.py" r="5" />
+          }
+        </svg>
+
+        @if (hovered(); as h) {
+          <div
+            class="tooltip pointer-events-none absolute top-2 rounded-lg px-3 py-2 text-sm"
+            [style.left.px]="h.flip ? null : h.px + 12"
+            [style.right.px]="h.flip ? width() - h.px + 12 : null"
+            role="status"
+          >
+            <div class="text-xs text-[var(--mat-sys-on-surface-variant)]">{{ h.point.time | date: 'MMM d, y, HH:mm' }}</div>
+            <div class="text-lg font-semibold">
+              {{ h.point.elo }}
+              <span
+                class="text-sm font-medium"
+                [class.text-green-600]="h.point.change > 0"
+                [class.text-red-600]="h.point.change < 0"
+                >{{ signed(h.point.change) }}</span
+              >
+            </div>
+            <div class="flex items-center gap-1 text-xs text-[var(--mat-sys-on-surface-variant)]">
+              @if (speedSymbols[h.point.speed]; as icon) {
+                <mat-icon fontSet="material-symbols-outlined" class="tip-icon" aria-hidden="true">{{ icon }}</mat-icon>
+              }
+              {{ h.point.outcome }} vs {{ h.point.opponentName ?? 'Unknown' }}
+            </div>
+          </div>
+        }
+      } @else {
+        <p
+          class="flex items-center justify-center text-center text-sm text-[var(--mat-sys-on-surface-variant)]"
+          [style.height.px]="height"
+        >
+          @if (range() === 'All') {
+            No rated games yet. Play an online game to start your rating history.
+          } @else {
+            No rated games in this period.
+          }
+        </p>
+      }
+    </div>
+
+    @if (!loading() && !error() && tableRows().length > 0) {
+      <div class="mt-4 flex justify-end">
+        <button mat-button (click)="showTable.set(!showTable())" [attr.aria-expanded]="showTable()">
+          <mat-icon>{{ showTable() ? 'expand_less' : 'table_rows' }}</mat-icon>
+          {{ showTable() ? 'Hide table' : 'Show as table' }}
+        </button>
+      </div>
+
+      @if (showTable()) {
+        <div class="max-h-96 overflow-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="sticky top-0 bg-[var(--mat-sys-surface-container-low)]">
+              <tr>
+                <th class="px-2 py-1 font-medium">Date</th>
+                <th class="px-2 py-1 font-medium">Opponent</th>
+                <th class="px-2 py-1 font-medium">Result</th>
+                <th class="px-2 py-1 text-right font-medium">Elo</th>
+                <th class="px-2 py-1 text-right font-medium">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of tableRows(); track p.gameId) {
+                <tr
+                  class="cursor-pointer border-t border-[var(--mat-sys-outline-variant)] hover:bg-[var(--mat-sys-surface-container-low)]"
+                  (click)="openGame(p)"
+                >
+                  <td class="px-2 py-1">{{ p.time | date: 'MMM d, y' }}</td>
+                  <td class="px-2 py-1">{{ p.opponentName ?? 'Unknown' }}</td>
+                  <td class="px-2 py-1">{{ p.outcome }}</td>
+                  <td class="px-2 py-1 text-right tabular-nums">{{ p.elo }}</td>
+                  <td
+                    class="px-2 py-1 text-right tabular-nums"
+                    [class.text-green-600]="p.change > 0"
+                    [class.text-red-600]="p.change < 0"
+                  >
+                    {{ signed(p.change) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </mat-card>
+</div>

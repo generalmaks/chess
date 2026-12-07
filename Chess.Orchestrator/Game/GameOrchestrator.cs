@@ -24,7 +24,32 @@ public class GameOrchestrator(
             CreatedAtUtc = DateTime.UtcNow,
             WhitePlayerId = room.WhitePlayerId,
             BlackPlayerId = room.BlackPlayerId,
+            InitialSeconds = (int?)timeControl?.InitialTime.TotalSeconds,
+            IncrementSeconds = (int?)timeControl?.Increment.TotalSeconds,
         }, ct);
+
+        return room.ToGame();
+    }
+
+    public async Task<Model.Chess.Game.Game> CreateMatchedGameAsync(Guid playerAId, Guid playerBId, TimeControl timeControl, CancellationToken ct = default)
+    {
+        var (whiteId, blackId) = Random.Shared.Next(2) == 0 ? (playerAId, playerBId) : (playerBId, playerAId);
+        var room = store.CreateMatchedGame(whiteId, blackId, timeControl, _timeProvider);
+
+        await repository.AddGameAsync(new NewGame
+        {
+            Id = Guid.Parse(room.Id),
+            CreatedAtUtc = DateTime.UtcNow,
+            WhitePlayerId = whiteId,
+            BlackPlayerId = blackId,
+            InitialSeconds = (int)timeControl.InitialTime.TotalSeconds,
+            IncrementSeconds = (int)timeControl.Increment.TotalSeconds,
+        }, ct);
+        await RecordStartingRatingsAsync(Guid.Parse(room.Id), whiteId, blackId, ct);
+
+        // Both seats are taken up front, so JoinAsync never sees a seat being claimed and
+        // would never start the clock. Start it now; white loses the few seconds it takes to connect.
+        room.Session.StartClock();
 
         return room.ToGame();
     }
@@ -32,11 +57,30 @@ public class GameOrchestrator(
     public const int MaxPageSize = 50;
     public const int DefaultPageSize = 20;
 
-    public Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, int page, int pageSize, CancellationToken ct = default)
+    public Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(
+        Guid playerId, GameHistoryFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(1, page);
         pageSize = pageSize <= 0 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
-        return repository.GetPlayerGamesAsync(playerId, page, pageSize, ct);
+        return repository.GetPlayerGamesAsync(playerId, Normalize(filter), page, pageSize, ct);
+    }
+
+    public const int MaxOpponentSearchLength = 32;
+
+    // Swaps an inverted rating range and trims the opponent search to a username's length.
+    private static GameHistoryFilter Normalize(GameHistoryFilter filter)
+    {
+        var (min, max) = (filter.MinOpponentElo, filter.MaxOpponentElo);
+        if (min > max)
+            (min, max) = (max, min);
+
+        var opponent = filter.Opponent?.Trim();
+        if (string.IsNullOrEmpty(opponent))
+            opponent = null;
+        else if (opponent.Length > MaxOpponentSearchLength)
+            opponent = opponent[..MaxOpponentSearchLength];
+
+        return filter with { MinOpponentElo = min, MaxOpponentElo = max, Opponent = opponent };
     }
 
     public async Task<GameReview> GetGameReviewAsync(Guid gameId, CancellationToken ct = default) =>
@@ -267,7 +311,7 @@ public class GameOrchestrator(
 
         int? newWhiteRating = null;
         int? newBlackRating = null;
-        if (room.WhitePlayerId is { } whitePlayerId && room.BlackPlayerId is { } blackPlayerId)
+        if (room is { WhitePlayerId: { } whitePlayerId, BlackPlayerId: { } blackPlayerId })
             (newWhiteRating, newBlackRating) = await UpdateRatingsAsync(whitePlayerId, blackPlayerId, result, ct);
 
         await repository.EndGameAsync(Guid.Parse(room.Id), result, DateTime.UtcNow, newWhiteRating, newBlackRating, ct);

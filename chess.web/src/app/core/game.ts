@@ -9,10 +9,12 @@ import { Board, BoardMove, applyBoardMove } from './algebraic-notation';
 import {
   CreateGameResponse,
   GameHistoryEntry,
+  GameHistoryFilter,
   GameResult,
   GameReviewDto,
   GameStateDto,
   JoinGameResponse,
+  MatchFoundDto,
   MoveHistoryEntryDto,
   MoveRequest,
   PagedResult,
@@ -67,6 +69,12 @@ export class Game {
   // positions[0] is the board when this client started observing; positions[i] (i >= 1)
   // is the board right after moveHistory[i - 1]. Lets the UI jump back to any played ply.
   private readonly positionsSignal = signal<Board[]>([]);
+  // The time control we're queued for, or null when not searching for an opponent.
+  private readonly searchTimeControlSignal = signal<TimeControl | null>(null);
+  // Resolves the promise findMatch returned: with the game id, or null if the search ended without a match.
+  private resolveMatch: ((gameId: string | null) => void) | null = null;
+  // The raw moves behind moveHistory (squares + promotion), e.g. for exporting to the analysis board.
+  private readonly movesSignal = signal<MoveHistoryEntryDto[]>([]);
 
   readonly reviewMode = this.reviewModeSignal.asReadonly();
   readonly whiteName = this.whiteNameSignal.asReadonly();
@@ -78,9 +86,12 @@ export class Game {
   readonly result = this.resultSignal.asReadonly();
   readonly moveHistory = this.moveHistorySignal.asReadonly();
   readonly positions = this.positionsSignal.asReadonly();
+  readonly moves = this.movesSignal.asReadonly();
   readonly error = this.errorSignal.asReadonly();
   readonly opponentJoined = this.opponentJoinedSignal.asReadonly();
   readonly drawOfferedByOpponent = this.drawOfferedByOpponentSignal.asReadonly();
+  readonly searchTimeControl = this.searchTimeControlSignal.asReadonly();
+  readonly searching = computed(() => this.searchTimeControlSignal() !== null);
 
   readonly isMyTurn = computed(
     () => this.result() === 'Ongoing' && this.opponentJoined() && this.currentTurn() === this.myTeam()
@@ -104,11 +115,50 @@ export class Game {
     return firstValueFrom(this.http.post<CreateGameResponse>(`${API_BASE_URL}/games${query}`, {}));
   }
 
-  getHistory(page: number, pageSize = 10): Promise<PagedResult<GameHistoryEntry>> {
+  getHistory(page: number, pageSize = 10, filter: GameHistoryFilter = {}): Promise<PagedResult<GameHistoryEntry>> {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    for (const [key, value] of Object.entries(filter)) {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, String(value));
+      }
+    }
     return firstValueFrom(
       this.http.get<PagedResult<GameHistoryEntry>>(`${API_BASE_URL}/games/history?${query.toString()}`)
     );
+  }
+
+  async findMatch(timeControl: TimeControl): Promise<string | null> {
+    if (this.searching()) {
+      throw new Error('Already searching for an opponent.');
+    }
+
+    await this.ensureConnected();
+
+    // Set up before invoking: MatchFound can arrive before JoinQueue's own response does.
+    const match = new Promise<string | null>((resolve) => (this.resolveMatch = resolve));
+    this.searchTimeControlSignal.set(timeControl);
+
+    try {
+      await this.connection!.invoke('JoinQueue', timeControl.initialMinutes, timeControl.incrementSeconds);
+    } catch (err) {
+      this.endSearch(null);
+      throw err;
+    }
+
+    return match;
+  }
+
+  async cancelSearch(): Promise<void> {
+    if (!this.searching()) {
+      return;
+    }
+
+    this.endSearch(null);
+    try {
+      await this.connection?.invoke('LeaveQueue');
+    } catch (err) {
+      throw err;
+    }
   }
 
   async joinGame(gameId: string): Promise<void> {
@@ -159,6 +209,7 @@ export class Game {
     this.boardSignal.set(positions[positions.length - 1]);
     this.positionsSignal.set(positions);
     this.moveHistorySignal.set(sans);
+    this.movesSignal.set(review.moves);
   }
 
   async makeMove(fromX: number, fromY: number, toX: number, toY: number, promotion?: string): Promise<void> {
@@ -237,6 +288,7 @@ export class Game {
     this.blackTimeRemainingBaseSignal.set(null);
     this.moveHistorySignal.set([]);
     this.positionsSignal.set([]);
+    this.movesSignal.set([]);
   }
 
   private async ensureConnected(): Promise<void> {
@@ -259,8 +311,30 @@ export class Game {
     });
     this.connection.on('DrawOffered', () => this.drawOfferedByOpponentSignal.set(true));
     this.connection.on('DrawDeclined', () => this.drawOfferedByOpponentSignal.set(false));
+    this.connection.on('MatchFound', (match: MatchFoundDto) => this.endSearch(match.gameId));
+
+    this.connection.onreconnected(() => {
+      const timeControl = this.searchTimeControlSignal();
+      if (timeControl) {
+        this.connection
+          ?.invoke('JoinQueue', timeControl.initialMinutes, timeControl.incrementSeconds)
+          .catch(() => this.endSearch(null));
+      }
+    });
+    this.connection.onclose(() => this.endSearch(null));
 
     await this.connection.start();
+  }
+
+  private endSearch(gameId: string | null): void {
+    if (!this.searching()) {
+      return;
+    }
+
+    this.searchTimeControlSignal.set(null);
+    const resolve = this.resolveMatch;
+    this.resolveMatch = null;
+    resolve?.(gameId);
   }
 
   private applyState(state: GameStateDto): void {
@@ -280,6 +354,7 @@ export class Game {
       // A move landed (resign/draw/timeout leave the board untouched).
       this.moveHistorySignal.update((moves) => [...moves, state.lastMove!.san]);
       this.positionsSignal.update((positions) => [...positions, state.board]);
+      this.movesSignal.update((moves) => [...moves, state.lastMove!]);
     }
 
     if (state.whiteTimeRemainingSeconds !== null && this.tickTimer === null) {
@@ -293,6 +368,7 @@ export class Game {
     const { positions, sans } = reconstructGame(moves);
     this.positionsSignal.set(positions);
     this.moveHistorySignal.set(sans);
+    this.movesSignal.set(moves);
   }
 
   private nameForTeam(team: Team | null): string | null {

@@ -1,0 +1,47 @@
+<div class="flex h-screen flex-col bg-[var(--mat-sys-surface-container-low)]">
+  <header
+    class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--mat-sys-outline-variant)] bg-[var(--mat-sys-surface)] pr-2 pl-4"
+  >
+    <a routerLink="/" class="flex items-center gap-2 rounded-md pr-2 text-[var(--mat-sys-on-surface)]" aria-label="Chess, go to Home">
+      <img src="/pieces/wN.svg" alt="" class="h-8 w-8" />
+      <span class="text-lg font-semibold tracking-tight">Chess</span>
+    </a>
+  </header>
+
+  <div class="flex min-h-0 flex-1">
+    <nav
+      aria-label="Main"
+      class="flex w-20 shrink-0 flex-col gap-1 border-r border-[var(--mat-sys-outline-variant)] bg-[var(--mat-sys-surface)] p-2 md:w-52"
+    >
+      @for (item of navItems; track item.path) {
+        <a
+          [routerLink]="item.path"
+          class="nav-item flex flex-col items-center gap-0.5 rounded-xl px-2 py-2 md:flex-row md:gap-3 md:px-4"
+          [class.nav-item-active]="isActive(item)"
+          [attr.aria-current]="isActive(item) ? 'page' : null"
+        >
+          <mat-icon>{{ item.icon }}</mat-icon>
+          <span class="text-xs font-medium md:text-sm">{{ item.label }}</span>
+        </a>
+      }
+
+      <!-- Account controls, pinned to the bottom of the sidebar. -->
+      <div class="mt-auto flex flex-col items-center gap-1 border-t border-[var(--mat-sys-outline-variant)] pt-2 md:flex-row md:gap-0 md:pl-2">
+        @if (auth.username(); as username) {
+          <div class="hidden min-w-0 flex-1 flex-col leading-tight md:flex">
+            <span class="truncate text-sm font-medium text-[var(--mat-sys-on-surface)]" [title]="username">{{ username }}</span>
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">Elo {{ auth.eloRating() }}</span>
+          </div>
+        }
+        <app-theme-toggle />
+        <button mat-icon-button type="button" aria-label="Log out" matTooltip="Log out" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+        </button>
+      </div>
+    </nav>
+
+    <main class="min-w-0 flex-1 overflow-auto">
+      <router-outlet />
+    </main>
+  </div>
+</div>

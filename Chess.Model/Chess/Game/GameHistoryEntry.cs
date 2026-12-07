@@ -18,4 +18,8 @@ public sealed record GameHistoryEntry
     public int? BlackEloAfter { get; init; }
 
     public required int MoveCount { get; init; }
+
+    // Null for untimed games.
+    public int? InitialSeconds { get; init; }
+    public int? IncrementSeconds { get; init; }
 }

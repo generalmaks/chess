@@ -1,3 +1,4 @@
+using Chess.Orchestrator.Game;
 using Chess.Model.Player;
 
 namespace Chess.Orchestrator.Player;
@@ -40,4 +41,7 @@ public class PlayerOrchestrator(IPlayerRepository repository) : IPlayerOrchestra
 
     public async Task<Model.Player.Player> RefreshAsync(Guid playerId, CancellationToken ct = default) =>
         await repository.GetByIdAsync(playerId, ct) ?? throw new InvalidCredentialsException();
+
+    public async Task<Model.Player.Player> GetPlayerAsync(Guid playerId, CancellationToken ct = default) =>
+        await repository.GetByIdAsync(playerId, ct) ?? throw new PlayerNotFoundException(playerId);
 }

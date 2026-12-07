@@ -1,142 +1,183 @@
-<div class="min-h-screen bg-[var(--mat-sys-surface-container-low)] px-4 py-8">
-  <div class="mx-auto max-w-3xl">
-    <header class="mb-8 flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-semibold text-[var(--mat-sys-on-surface)]">Chess</h1>
-        <p class="text-sm text-[var(--mat-sys-on-surface-variant)]">
-          Welcome, {{ auth.username() }} · Elo {{ auth.eloRating() }}
-        </p>
-      </div>
-      <button mat-stroked-button (click)="logout()">Log out</button>
-    </header>
-
-    <mat-card class="mx-auto max-w-md p-4">
-      <mat-card-header>
-        <mat-card-title class="w-full text-center text-2xl">Play chess</mat-card-title>
-      </mat-card-header>
-
-      <mat-card-content class="pt-4">
-        <section class="mb-8">
-          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Start a new game</h2>
-
-          <mat-button-toggle-group
-            class="mb-4 w-full"
-            [value]="selectedTimeControlIndex()"
-            (change)="selectedTimeControlIndex.set($event.value)"
+<div class="min-h-full px-4 py-8">
+  <div class="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div class="flex flex-col gap-6">
+      <!-- Profile -->
+      <mat-card class="p-4">
+        <div class="flex items-center gap-4">
+          <span
+            class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--mat-sys-primary-container)] text-2xl font-semibold text-[var(--mat-sys-on-primary-container)]"
+            aria-hidden="true"
           >
-            @for (option of timeControlOptions; track option.label; let i = $index) {
-              <mat-button-toggle [value]="i" class="flex-1">{{ option.label }}</mat-button-toggle>
-            }
-          </mat-button-toggle-group>
-
-          <div class="grid grid-cols-3 gap-2">
-            <button mat-stroked-button (click)="createGame('white')" [disabled]="isCreating()">White</button>
-            <button mat-stroked-button (click)="createGame()" [disabled]="isCreating()">Random</button>
-            <button mat-stroked-button (click)="createGame('black')" [disabled]="isCreating()">Black</button>
+            {{ (auth.username() ?? '?').charAt(0).toUpperCase() }}
+          </span>
+          <div class="min-w-0">
+            <h1 class="truncate text-2xl font-semibold text-[var(--mat-sys-on-surface)]">{{ auth.username() }}</h1>
+            <p class="text-base text-[var(--mat-sys-on-surface-variant)]">Elo {{ auth.eloRating() }}</p>
           </div>
-        </section>
+        </div>
 
-        <section>
-          <h2 class="mb-3 text-sm font-medium text-[var(--mat-sys-on-surface-variant)]">Join a game</h2>
-          <form (ngSubmit)="joinGame()" class="flex items-start gap-2">
-            <mat-form-field appearance="outline" class="w-full">
-              <mat-label>Game ID</mat-label>
-              <input matInput [ngModel]="joinGameId()" (ngModelChange)="joinGameId.set($event)" name="gameId" />
-            </mat-form-field>
-            <button mat-flat-button color="primary" type="submit" class="!mt-1">Join</button>
-          </form>
-        </section>
+        @if (stats(); as s) {
+          <dl class="mt-4 grid grid-cols-4 gap-2 text-center">
+            <div class="stat">
+              <dt>Games</dt>
+              <dd>{{ s.games }}</dd>
+            </div>
+            <div class="stat">
+              <dt>Wins</dt>
+              <dd class="text-green-600">{{ s.wins }}</dd>
+            </div>
+            <div class="stat">
+              <dt>Draws</dt>
+              <dd>{{ s.draws }}</dd>
+            </div>
+            <div class="stat">
+              <dt>Losses</dt>
+              <dd class="text-red-600">{{ s.losses }}</dd>
+            </div>
+          </dl>
+        }
+      </mat-card>
+
+      <!-- Quick play -->
+      <mat-card class="p-4">
+        <div class="mb-3 flex items-baseline justify-between">
+          <h2 class="text-lg font-semibold text-[var(--mat-sys-on-surface)]">Quick play</h2>
+          <a routerLink="/play" class="text-sm text-[var(--mat-sys-primary)] hover:underline">More time controls</a>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          @for (option of quickPlayOptions; track option.speed) {
+            <button
+              type="button"
+              class="quick-play flex flex-col items-center gap-1 rounded-xl border border-[var(--mat-sys-outline-variant)] px-2 py-4"
+              [class.quick-play-active]="searchingFor() === option.speed"
+              [disabled]="searching()"
+              (click)="quickPlay(option)"
+            >
+              @if (searchingFor() === option.speed) {
+                <mat-spinner diameter="32" />
+              } @else {
+                <mat-icon fontSet="material-symbols-outlined" class="quick-play-icon" aria-hidden="true">{{
+                  speedSymbols[option.speed]
+                }}</mat-icon>
+              }
+              <span class="text-lg font-semibold">{{ option.label }}</span>
+              <span class="text-sm text-[var(--mat-sys-on-surface-variant)]">{{ option.speed }}</span>
+            </button>
+          }
+        </div>
+
+        @if (searching()) {
+          <div class="mt-3 flex items-center gap-3" role="status">
+            <span class="flex-1 text-sm text-[var(--mat-sys-on-surface)]">
+              Looking for an opponent near {{ auth.eloRating() }}…
+              <span class="text-[var(--mat-sys-on-surface-variant)]">{{ formatElapsed(searchElapsedSeconds()) }}</span>
+            </span>
+            <button mat-stroked-button (click)="cancelSearch()">Cancel</button>
+          </div>
+        }
 
         @if (errorMessage()) {
-          <p class="mt-4 text-sm text-red-600">{{ errorMessage() }}</p>
+          <p class="mt-3 text-sm text-red-600">{{ errorMessage() }}</p>
         }
-      </mat-card-content>
-    </mat-card>
+      </mat-card>
+    </div>
 
-    <mat-card class="mx-auto mt-6 max-w-md p-4">
-      <mat-card-header>
-        <mat-card-title class="w-full text-center text-xl">Recent games</mat-card-title>
-      </mat-card-header>
+    <!-- Recent games -->
+    <mat-card class="p-4">
+      <div class="mb-2 flex items-baseline justify-between">
+        <h2 class="text-lg font-semibold text-[var(--mat-sys-on-surface)]">Recent games</h2>
+        <a routerLink="/history" class="text-sm text-[var(--mat-sys-primary)] hover:underline">Search history</a>
+      </div>
 
-      <mat-card-content class="pt-4">
-        @if (historyLoading()) {
-          <div class="flex justify-center py-6">
-            <mat-spinner diameter="28" />
-          </div>
-        } @else if (historyError()) {
-          <p class="py-4 text-center text-sm text-red-600">Could not load your games.</p>
-        } @else if (history().length === 0) {
-          <p class="py-4 text-center text-sm text-[var(--mat-sys-on-surface-variant)]">
-            You haven't played any games yet.
-          </p>
-        } @else {
-          <ul class="divide-y divide-[var(--mat-sys-outline-variant)]">
-            @for (entry of history(); track entry.gameId) {
-              <li>
-                <button
-                  type="button"
-                  (click)="openGame(entry)"
-                  class="flex w-full items-center gap-3 py-2 text-left hover:bg-[var(--mat-sys-surface-container-low)]"
+      @if (historyError()) {
+        <p class="py-6 text-center text-sm text-red-600">Could not load your games.</p>
+      } @else if (historyLoading() && history().length === 0) {
+        <div class="flex justify-center py-6"><mat-spinner diameter="28" /></div>
+      } @else if (history().length === 0) {
+        <p class="py-6 text-center text-sm text-[var(--mat-sys-on-surface-variant)]">
+          You haven't played any games yet. Pick a time control to start one.
+        </p>
+      } @else {
+        <ul
+          class="divide-y divide-[var(--mat-sys-outline-variant)] transition-opacity"
+          [class.opacity-50]="historyLoading()"
+          [attr.aria-busy]="historyLoading()"
+        >
+          @for (entry of history(); track entry.gameId) {
+            <li>
+              <button
+                type="button"
+                (click)="openGame(entry)"
+                class="flex w-full items-center gap-3 rounded px-1 py-2 text-left hover:bg-[var(--mat-sys-surface-container-low)]"
+              >
+                <span
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                  [class.bg-green-600]="entry.outcome === 'Win'"
+                  [class.bg-red-600]="entry.outcome === 'Loss'"
+                  [class.bg-slate-500]="entry.outcome === 'Draw' || entry.outcome === 'Ongoing' || entry.outcome === 'Unknown'"
                 >
-                  <span
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                    [class.bg-green-600]="entry.outcome === 'Win'"
-                    [class.bg-red-600]="entry.outcome === 'Loss'"
-                    [class.bg-slate-500]="entry.outcome === 'Draw' || entry.outcome === 'Ongoing' || entry.outcome === 'Unknown'"
-                  >
-                    {{ entry.outcome === 'Ongoing' ? '·' : entry.outcome.charAt(0) }}
+                  {{ entry.outcome === 'Ongoing' ? '·' : entry.outcome.charAt(0) }}
+                </span>
+
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium text-[var(--mat-sys-on-surface)]">
+                    {{ entry.opponentName ?? 'Unknown' }}
+                    @if (entry.opponentEloBefore != null) {
+                      <span class="font-normal text-[var(--mat-sys-on-surface-variant)]">({{ entry.opponentEloBefore }})</span>
+                    }
                   </span>
-
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium text-[var(--mat-sys-on-surface)]">
-                      {{ entry.opponentName ?? 'Unknown' }}
-                    </span>
-                    <span class="block text-xs text-[var(--mat-sys-on-surface-variant)]">
-                      {{ entry.playerColor }} · {{ entry.moveCount }} moves ·
-                      {{ entry.createdAtUtc | date: 'MMM d, y' }}
+                  <span class="flex items-center gap-1 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                    @if (speedSymbols[entry.speed]; as icon) {
+                      <mat-icon fontSet="material-symbols-outlined" class="row-icon" aria-hidden="true">{{ icon }}</mat-icon>
+                    }
+                    <span>
+                      {{ timeControlLabel(entry.initialSeconds, entry.incrementSeconds) }}
+                      {{ entry.speed !== 'Untimed' ? entry.speed : '' }} · {{ entry.playerColor }} ·
+                      {{ entry.moveCount }} moves · {{ entry.createdAtUtc | date: 'MMM d, y' }}
                     </span>
                   </span>
+                </span>
 
-                  @if (entry.playerEloBefore !== null && entry.playerEloAfter !== null) {
-                    <span class="shrink-0 text-xs text-[var(--mat-sys-on-surface-variant)]">
-                      {{ entry.playerEloAfter }}
-                      <span
-                        [class.text-green-600]="entry.playerEloAfter > entry.playerEloBefore"
-                        [class.text-red-600]="entry.playerEloAfter < entry.playerEloBefore"
-                      >
-                        ({{ entry.playerEloAfter - entry.playerEloBefore > 0 ? '+' : ''
-                        }}{{ entry.playerEloAfter - entry.playerEloBefore }})
-                      </span>
+                @if (entry.playerEloBefore !== null && entry.playerEloAfter !== null) {
+                  <span class="shrink-0 text-xs text-[var(--mat-sys-on-surface-variant)]">
+                    {{ entry.playerEloAfter }}
+                    <span
+                      [class.text-green-600]="entry.playerEloAfter > entry.playerEloBefore"
+                      [class.text-red-600]="entry.playerEloAfter < entry.playerEloBefore"
+                    >
+                      ({{ entry.playerEloAfter - entry.playerEloBefore > 0 ? '+' : ''
+                      }}{{ entry.playerEloAfter - entry.playerEloBefore }})
                     </span>
-                  }
-                </button>
-              </li>
-            }
-          </ul>
-
-          @if (historyTotalPages() > 1) {
-            <div class="mt-3 flex items-center justify-between">
-              <button
-                mat-stroked-button
-                (click)="loadHistory(historyPage() - 1)"
-                [disabled]="historyPage() <= 1"
-              >
-                Previous
+                  </span>
+                }
               </button>
-              <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">
-                Page {{ historyPage() }} of {{ historyTotalPages() }}
-              </span>
-              <button
-                mat-stroked-button
-                (click)="loadHistory(historyPage() + 1)"
-                [disabled]="historyPage() >= historyTotalPages()"
-              >
-                Next
-              </button>
-            </div>
+            </li>
           }
+        </ul>
+
+        @if (historyTotalPages() > 1) {
+          <div class="mt-3 flex items-center justify-between">
+            <button
+              mat-stroked-button
+              (click)="loadHistory(historyPage() - 1)"
+              [disabled]="historyPage() <= 1 || historyLoading()"
+            >
+              Previous
+            </button>
+            <span class="text-xs text-[var(--mat-sys-on-surface-variant)]">
+              Page {{ historyPage() }} of {{ historyTotalPages() }}
+            </span>
+            <button
+              mat-stroked-button
+              (click)="loadHistory(historyPage() + 1)"
+              [disabled]="historyPage() >= historyTotalPages() || historyLoading()"
+            >
+              Next
+            </button>
+          </div>
         }
-      </mat-card-content>
+      }
     </mat-card>
   </div>
 </div>

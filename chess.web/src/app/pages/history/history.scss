@@ -1,0 +1,14 @@
+@use '@angular/material' as mat;
+
+// Compact fields so the whole filter bar fits in two rows.
+.history-filters {
+  @include mat.form-field-density(-4);
+  @include mat.select-density(-4);
+}
+
+.speed-icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+  line-height: 14px;
+}

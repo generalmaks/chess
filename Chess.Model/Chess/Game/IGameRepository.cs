@@ -6,7 +6,7 @@ public interface IGameRepository
 {
     Task AddGameAsync(NewGame game, CancellationToken ct = default);
 
-    Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, GameHistoryFilter filter, int page, int pageSize, CancellationToken ct = default);
 
     Task<GameReview?> GetGameForReviewAsync(Guid gameId, CancellationToken ct = default);
 

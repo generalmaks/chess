@@ -1,8 +1,9 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 
+import { ANALYSIS_IMPORT_KEY, AnalysisImport, toUci } from '../../core/analysis-import';
 import { Game as GameService } from '../../core/game';
 import { Team } from '../../core/models/game.models';
 import { diffPieceViews, PieceView } from '../../core/piece-diff';
@@ -43,7 +44,7 @@ const RESULT_LABELS: Record<string, string> = {
 
 @Component({
   selector: 'app-game',
-  imports: [RouterLink, MatButtonModule, MatCardModule, PieceSprite],
+  imports: [MatButtonModule, MatCardModule, PieceSprite],
   templateUrl: './game.html',
   styleUrl: './game.scss',
 })
@@ -280,6 +281,17 @@ export class Game implements OnInit, OnDestroy {
     await navigator.clipboard.writeText(gameId);
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 1500);
+  }
+
+  // Hands a copy of the finished game to the analysis board; nothing links back to it.
+  protected async analyze(): Promise<void> {
+    const analysisImport: AnalysisImport = {
+      moves: this.game.moves().map(toUci),
+      whiteName: this.game.whiteName(),
+      blackName: this.game.blackName(),
+      orientation: this.game.myTeam() ?? 'White',
+    };
+    await this.router.navigate(['/analysis'], { state: { [ANALYSIS_IMPORT_KEY]: analysisImport } });
   }
 
   protected async resign(): Promise<void> {

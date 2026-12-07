@@ -29,7 +29,11 @@ public static class GameStateMapper
             playerIsWhite ? entry.BlackPlayerName : entry.WhitePlayerName,
             playerIsWhite ? entry.WhiteEloBefore : entry.BlackEloBefore,
             playerIsWhite ? entry.WhiteEloAfter : entry.BlackEloAfter,
-            entry.MoveCount);
+            entry.MoveCount,
+            playerIsWhite ? entry.BlackEloBefore : entry.WhiteEloBefore,
+            entry.InitialSeconds,
+            entry.IncrementSeconds,
+            GameSpeeds.Classify(entry.InitialSeconds, entry.IncrementSeconds).ToString());
     }
 
     private static string OutcomeFor(GameResult result, Team playerColor) => result switch

@@ -1,5 +1,6 @@
 using Chess.Model.Chess.Game;
 using Chess.Model.Player;
+using Chess.Orchestrator.Matchmaking;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -20,6 +21,9 @@ public class ChessApiFactory : WebApplicationFactory<Program>
     }
 
     public Switchboard Mocks => Services.GetRequiredService<Switchboard>();
+
+    // The real in-memory queue: MatchmakingService runs in the test host too.
+    public IMatchmakingQueue MatchmakingQueue => Services.GetRequiredService<IMatchmakingQueue>();
 
     public (Mock<IGameOrchestrator> GameOrchestrator, Mock<IPlayerOrchestrator> PlayerOrchestrator) ResetMocks()
     {

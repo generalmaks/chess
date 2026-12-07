@@ -8,9 +8,11 @@ using Chess.Dal.Player;
 using Chess.Model.Chess.Game;
 using Chess.Model.Player;
 using Chess.Orchestrator.Game;
+using Chess.Orchestrator.Matchmaking;
 using Chess.Orchestrator.Player;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
@@ -53,6 +55,7 @@ public class Startup(IConfiguration configuration)
 
         ConfigureRepositories(services);
         ConfigureOrchestration(services);
+        ConfigureMatchmaking(services);
 
         services.AddCors(options =>
         {
@@ -111,6 +114,13 @@ public class Startup(IConfiguration configuration)
         services.AddScoped<IGameOrchestrator, GameOrchestrator>();
         services.AddScoped<IPlayerOrchestrator, PlayerOrchestrator>();
         services.AddHostedService<GameClockService>();
+    }
+
+    protected virtual void ConfigureMatchmaking(IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IMatchmakingQueue, MatchmakingQueue>();
+        services.AddHostedService<MatchmakingService>();
     }
 
     public virtual void Configure(WebApplication app)

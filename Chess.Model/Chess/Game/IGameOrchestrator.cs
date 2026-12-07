@@ -9,7 +9,10 @@ public interface IGameOrchestrator
 {
     Task<Game> CreateGameAsync(Guid playerId, Team? preferredTeam = null, TimeControl? timeControl = null, CancellationToken ct = default);
 
-    Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, int page, int pageSize, CancellationToken ct = default);
+    // Creates a game with both seats already taken (colours assigned at random), so only these two players can join.
+    Task<Game> CreateMatchedGameAsync(Guid playerAId, Guid playerBId, TimeControl timeControl, CancellationToken ct = default);
+
+    Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, GameHistoryFilter filter, int page, int pageSize, CancellationToken ct = default);
 
     Task<GameReview> GetGameReviewAsync(Guid gameId, CancellationToken ct = default);
 

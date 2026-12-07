@@ -6,16 +6,36 @@ namespace Chess.Dal.Chess;
 
 public class GameRepository(ChessDbContext db) : IGameRepository
 {
-    public async Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(Guid playerId, int page, int pageSize, CancellationToken ct = default)
+    private static readonly GameResult[] WhiteWins =
+    [
+        GameResult.WhiteWonByCheckmate, GameResult.WhiteWonByResignation,
+        GameResult.WhiteWonByAbandonment, GameResult.WhiteWonOnTime,
+    ];
+
+    private static readonly GameResult[] BlackWins =
+    [
+        GameResult.BlackWonByCheckmate, GameResult.BlackWonByResignation,
+        GameResult.BlackWonByAbandonment, GameResult.BlackWonOnTime,
+    ];
+
+    private static readonly GameResult[] Draws =
+    [
+        GameResult.StalemateDraw, GameResult.FiftyMoveRuleDraw, GameResult.DrawByAgreement,
+        GameResult.InsufficientMaterialDraw, GameResult.ThreefoldRepetitionDraw,
+        GameResult.TimeoutInsufficientMaterialDraw,
+    ];
+
+    public async Task<PagedResult<GameHistoryEntry>> GetPlayerGamesAsync(
+        Guid playerId, GameHistoryFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
-        var query = db.Games
-            .AsNoTracking()
-            .Where(g => g.WhitePlayerId == playerId || g.BlackPlayerId == playerId)
-            .OrderByDescending(g => g.CreatedAtUtc);
+        var query = ApplyFilter(
+            db.Games.AsNoTracking().Where(g => g.WhitePlayerId == playerId || g.BlackPlayerId == playerId),
+            playerId,
+            filter);
 
         var totalCount = await query.CountAsync(ct);
 
-        var items = await query
+        var items = await ApplySort(query, playerId, filter.Sort)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(g => new GameHistoryEntry
@@ -33,6 +53,8 @@ public class GameRepository(ChessDbContext db) : IGameRepository
                 WhiteEloAfter = g.WhiteEloAfter,
                 BlackEloAfter = g.BlackEloAfter,
                 MoveCount = g.Moves.Count,
+                InitialSeconds = g.InitialSeconds,
+                IncrementSeconds = g.IncrementSeconds,
             })
             .ToListAsync(ct);
 
@@ -44,6 +66,77 @@ public class GameRepository(ChessDbContext db) : IGameRepository
             TotalCount = totalCount,
         };
     }
+
+    private static IQueryable<GameDao> ApplyFilter(IQueryable<GameDao> query, Guid playerId, GameHistoryFilter filter)
+    {
+        if (filter.Color is Team.White)
+            query = query.Where(g => g.WhitePlayerId == playerId);
+        else if (filter.Color is Team.Black)
+            query = query.Where(g => g.BlackPlayerId == playerId);
+
+        if (filter.Speed is { } speed)
+        {
+            if (GameSpeeds.Bounds(speed) is var (from, to))
+            {
+                query = query.Where(g => g.InitialSeconds != null
+                    && g.InitialSeconds + GameSpeeds.IncrementMovesEstimate * (g.IncrementSeconds ?? 0) >= from
+                    && g.InitialSeconds + GameSpeeds.IncrementMovesEstimate * (g.IncrementSeconds ?? 0) < to);
+            }
+            else
+            {
+                query = query.Where(g => g.InitialSeconds == null);
+            }
+        }
+
+        query = filter.Outcome switch
+        {
+            GameOutcome.Win => query.Where(g =>
+                (g.WhitePlayerId == playerId && WhiteWins.Contains(g.Result))
+                || (g.BlackPlayerId == playerId && BlackWins.Contains(g.Result))),
+            GameOutcome.Loss => query.Where(g =>
+                (g.WhitePlayerId == playerId && BlackWins.Contains(g.Result))
+                || (g.BlackPlayerId == playerId && WhiteWins.Contains(g.Result))),
+            GameOutcome.Draw => query.Where(g => Draws.Contains(g.Result)),
+            _ => query,
+        };
+
+        // The opponent's rating when the game started.
+        if (filter.MinOpponentElo is { } min)
+            query = query.Where(g => (g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore) >= min);
+        if (filter.MaxOpponentElo is { } max)
+            query = query.Where(g => (g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore) <= max);
+
+        if (!string.IsNullOrWhiteSpace(filter.Opponent))
+        {
+            var pattern = $"%{EscapeLike(filter.Opponent.Trim())}%";
+            query = query.Where(g => EF.Functions.ILike(
+                (g.WhitePlayerId == playerId ? g.BlackPlayer!.Username : g.WhitePlayer!.Username) ?? "",
+                pattern,
+                "\\"));
+        }
+
+        return query;
+    }
+
+    private static IQueryable<GameDao> ApplySort(IQueryable<GameDao> query, Guid playerId, GameHistorySort sort) => sort switch
+    {
+        GameHistorySort.Oldest => query.OrderBy(g => g.CreatedAtUtc),
+        // Games without a rating (e.g. against a guest) go last either way.
+        GameHistorySort.OpponentEloHighest => query
+            .OrderBy(g => (g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore) == null)
+            .ThenByDescending(g => g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore)
+            .ThenByDescending(g => g.CreatedAtUtc),
+        GameHistorySort.OpponentEloLowest => query
+            .OrderBy(g => (g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore) == null)
+            .ThenBy(g => g.WhitePlayerId == playerId ? g.BlackEloBefore : g.WhiteEloBefore)
+            .ThenByDescending(g => g.CreatedAtUtc),
+        GameHistorySort.MostMoves => query.OrderByDescending(g => g.Moves.Count).ThenByDescending(g => g.CreatedAtUtc),
+        GameHistorySort.FewestMoves => query.OrderBy(g => g.Moves.Count).ThenByDescending(g => g.CreatedAtUtc),
+        _ => query.OrderByDescending(g => g.CreatedAtUtc),
+    };
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     public async Task<GameReview?> GetGameForReviewAsync(Guid gameId, CancellationToken ct = default)
     {
@@ -96,6 +189,8 @@ public class GameRepository(ChessDbContext db) : IGameRepository
             CreatedAtUtc = game.CreatedAtUtc,
             WhitePlayerId = game.WhitePlayerId,
             BlackPlayerId = game.BlackPlayerId,
+            InitialSeconds = game.InitialSeconds,
+            IncrementSeconds = game.IncrementSeconds,
         });
 
         await db.SaveChangesAsync(ct);
