@@ -24,7 +24,7 @@ app.Run();
 
 namespace Chess.Api
 {
-    public partial class Program
+    public class Program
     {
         public static Func<IConfiguration, Startup> StartupFactory { get; set; } = config => new Startup(config);
     }

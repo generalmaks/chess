@@ -55,7 +55,7 @@ public class CreateMatchedGameAsyncTests : GameOrchestratorTestBase
     [Fact]
     public async Task CreateMatchedGameAsync_StartsClockImmediately()
     {
-        var (orchestrator, repo, time) = CreateOrchestratorWithClock();
+        var (orchestrator, _, time) = CreateOrchestratorWithClock();
 
         var game = await orchestrator.CreateMatchedGameAsync(WhitePlayerId, BlackPlayerId, TimeControl.Create(TimeSpan.FromMinutes(1), TimeSpan.Zero));
         time.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
@@ -63,7 +63,7 @@ public class CreateMatchedGameAsyncTests : GameOrchestratorTestBase
         var ended = await orchestrator.CheckTimeoutAsync(game.Id);
 
         Assert.NotNull(ended);
-        Assert.Equal(GameResult.BlackWonOnTime, ended!.State.Result);
+        Assert.Equal(GameResult.BlackWonOnTime, ended.State.Result);
     }
 
     [Fact]
