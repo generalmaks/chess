@@ -10,7 +10,11 @@
 version: "1.0"
 
 #Free Community linter for .NET (runs in Docker, no QODANA_TOKEN required)
-linter: jetbrains/qodana-cdnet:latest
+linter: jetbrains/qodana-cdnet:2026.3
+
+#Solution to build and inspect (required by qodana-cdnet)
+dotnet:
+  solution: Chess.sln
 
 #Specify inspection profile for code analysis
 profile:
