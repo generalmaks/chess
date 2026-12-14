@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Serilog;
 
 namespace Chess.Api;
@@ -43,11 +43,13 @@ public class Startup(IConfiguration configuration)
                 BearerFormat = "JWT",
                 In = ParameterLocation.Header,
                 Description = "Paste the JWT from /auth/login or /auth/register.",
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" },
             };
 
             options.AddSecurityDefinition("Bearer", scheme);
-            options.AddSecurityRequirement(new OpenApiSecurityRequirement { [scheme] = [] });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
+            });
         });
         services.AddSignalR();
         services.Configure<JwtOptions>(Configuration.GetSection(JwtOptions.SectionName));

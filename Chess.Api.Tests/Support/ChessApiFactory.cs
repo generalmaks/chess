@@ -1,6 +1,7 @@
 using Chess.Model.Chess.Game;
 using Chess.Model.Player;
 using Chess.Orchestrator.Matchmaking;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -18,6 +19,14 @@ public class ChessApiFactory : WebApplicationFactory<Program>
     public ChessApiFactory()
     {
         Program.StartupFactory = config => new TestStartup(config);
+    }
+    
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Jwt:Key", "chess-api-tests-signing-key-not-a-secret-0123456789abcdef");
+        builder.UseSetting("Jwt:Issuer", "chess-api-tests");
+        builder.UseSetting("Jwt:Audience", "chess-api-tests");
+        builder.UseSetting("Jwt:ExpiryMinutes", "60");
     }
 
     public Switchboard Mocks => Services.GetRequiredService<Switchboard>();

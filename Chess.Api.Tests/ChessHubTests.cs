@@ -104,7 +104,7 @@ public class ChessHubTests(ChessApiFactory factory) : IClassFixture<ChessApiFact
         var blackConnection = await ConnectAsync(blackToken);
         await blackConnection.InvokeAsync<JoinGameResponse>("JoinGame", gameId);
 
-        room.Session.MakeMove(new PieceMove(new PieceCord(4, 1), new PieceCord(4, 3)), null);
+        room.Session.MakeMove(new PieceMove(new PieceCord(4, 1), new PieceCord(4, 3)));
         orchestrator
             .Setup(o => o.MakeMoveAsync(It.IsAny<string>(), It.IsAny<PieceMove>(), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(room.ToGame());

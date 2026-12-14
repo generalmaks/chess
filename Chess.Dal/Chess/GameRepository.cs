@@ -110,7 +110,7 @@ public class GameRepository(ChessDbContext db) : IGameRepository
         {
             var pattern = $"%{EscapeLike(filter.Opponent.Trim())}%";
             query = query.Where(g => EF.Functions.ILike(
-                (g.WhitePlayerId == playerId ? g.BlackPlayer!.Username : g.WhitePlayer!.Username) ?? "",
+                g.WhitePlayerId == playerId ? g.BlackPlayer!.Username : g.WhitePlayer!.Username,
                 pattern,
                 "\\"));
         }

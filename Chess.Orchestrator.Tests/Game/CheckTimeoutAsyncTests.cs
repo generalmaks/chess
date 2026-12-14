@@ -17,7 +17,7 @@ public class CheckTimeoutAsyncTests : GameOrchestratorTestBase
         var endedRoom = await orchestrator.CheckTimeoutAsync(room.Id);
 
         Assert.NotNull(endedRoom);
-        Assert.Equal(GameResult.BlackWonOnTime, endedRoom!.State.Result);
+        Assert.Equal(GameResult.BlackWonOnTime, endedRoom.State.Result);
 
         var gameEntity = Assert.Single(repo.AddedGames);
         Assert.Equal(GameResult.BlackWonOnTime, gameEntity.Result);

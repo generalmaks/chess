@@ -54,7 +54,7 @@ public class HandleDisconnectAsyncTests : GameOrchestratorTestBase
         var result = await orchestrator.HandleDisconnectAsync("white-conn");
 
         Assert.NotNull(result);
-        Assert.Equal(GameResult.BlackWonByAbandonment, result!.State.Result);
+        Assert.Equal(GameResult.BlackWonByAbandonment, result.State.Result);
 
         var gameEntity = Assert.Single(repo.AddedGames);
         Assert.Equal(GameResult.BlackWonByAbandonment, gameEntity.Result);
