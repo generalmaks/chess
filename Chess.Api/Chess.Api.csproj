@@ -1,27 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.22" />
-        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.18" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.4">
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+        <!-- Pin: JwtBearer pulls in Microsoft.Bcl.Cryptography 10.0.2, which has GHSA-jhxf-6qff-p2jg. Remove once JwtBearer ships a fixed dependency. -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
           <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <!-- Pinned to the 9.x line to keep Microsoft.Extensions.* transitives on 9.0.x
              alongside the rest of the ASP.NET Core packages. -->
-        <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+        <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
         <!-- Pinned below Swashbuckle 10.x: that line requires Microsoft.OpenApi >= 2.7.5 (a breaking
              rewrite), which conflicts with Microsoft.AspNetCore.OpenApi 9.0.18's Microsoft.OpenApi
              1.6.17 dependency and breaks controller/assembly scanning at runtime. -->
-        <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+        <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
         <!-- Pinned to match Chess.Dal: Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4 only floors this at 9.0.1. -->
-        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.4" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     </ItemGroup>
 
     <ItemGroup>
